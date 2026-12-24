@@ -30,9 +30,9 @@ const argument = (name: string) => process.argv.find((a) => a.startsWith(`--${na
  * The value names the pipe it uses to ask this app to quit.
  */
 const SERVICE = argument("service");
-const SERVER = ((SERVICE && argument("server")) || process.env.RM_SERVER || "https://api.remotemorrow.com").replace(/\/$/, "");
+const SERVER = ((SERVICE && argument("server")) || process.env.RM_SERVER || "https://remotedesk-production-355dda63.up.railway.app").replace(/\/$/, "");
 /** The website people sign in to. Its API has an address of its own, except where someone runs both in one place. */
-const SITE = SERVER === "https://api.remotemorrow.com" ? "https://remotemorrow.com" : SERVER;
+const SITE = SERVER.includes(".up.railway.app") || SERVER === "https://api.remotemorrow.com" ? "https://remotemorrow.com" : SERVER;
 const TEST_PATTERN = dev && process.env.RM_TEST_PATTERN === "1";
 const TEST_INPUT = dev ? process.env.RM_TEST_INPUT : undefined;
 /** Takes the route meant for protected screens all the time, which tests it without needing one. */
