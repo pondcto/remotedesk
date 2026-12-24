@@ -119,7 +119,7 @@ export function deviceRoutes(app: FastifyInstance, ctx: Ctx): void {
       throw new AppError(404, "bad_code", "That code is wrong or has expired. Get a new one from the website.");
     }
     const token = randomToken();
-    const name = pairing.name ?? (body.info.hostname.slice(0, 60) || "My computer");
+    const name = pairing.name ?? (owner.name.slice(0, 60) || "My computer");
     let device: typeof devices.$inferSelect | undefined;
     for (let attempt = 0; !device && attempt < 5; attempt++) {
       [device] = await db.insert(devices).values({
