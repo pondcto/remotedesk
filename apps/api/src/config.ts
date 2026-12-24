@@ -5,7 +5,7 @@ const bool = z.enum(["true", "false"]).transform((v) => v === "true");
 
 const Env = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  HOST: z.string().default("127.0.0.1"),
+  HOST: z.string().default("0.0.0.0"),
   PORT: z.coerce.number().int().default(4000),
   PUBLIC_URL: z.url().default("http://localhost:3000"),
   /** Leave unset outside production to use an embedded PostgreSQL (PGlite) in DATA_DIR. */
