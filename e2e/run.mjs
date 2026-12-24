@@ -108,7 +108,8 @@ try {
     const route = await page.getByTestId("session-line").locator("[title]").getAttribute("title");
     console.log(`     ${line} (${route})`);
     assert.match(route, rig.relay ? /^Relayed/ : /^Direct P2P/);
-    await rig.hostWindow(app, "#banner");
+    const hostMain = await rig.hostWindow(app, "#main");
+    await until("the host's own window to show the active session", () => hostMain.evaluate(() => !!document.querySelector("section.card.live")));
   });
   await step("mouse and keyboard reach the host at the right place", async () => {
     const surface = page.getByTestId("surface");
@@ -206,7 +207,7 @@ try {
       await until(`the page to respond (check ${i})`, () => Promise.race([page.evaluate(() => true), new Promise((r) => setTimeout(r, 1500, false))]), 1600);
       await page.waitForTimeout(100);
     }
-    await until("banner to close", () => !app.windows().some((w) => w.url().includes("#banner")));
+    await until("the host's own window to clear the session", async () => (await rig.hostWindow(app, "#main")).evaluate(() => !document.querySelector("section.card.live")));
     await page.goto(`${rig.web}/settings/security`);
     await page.getByRole("cell", { name: /Terminal Session/ }).waitFor();
     await page.getByRole("cell", { name: /File Transfer.*2 items: build_v2.4.zip, Release_Notes.txt/ }).waitFor();

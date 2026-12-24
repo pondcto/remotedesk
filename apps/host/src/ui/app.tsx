@@ -190,24 +190,12 @@ function Prompt({ state, id }: { state: UiState; id: string }) {
   );
 }
 
-function Banner({ state }: { state: UiState }) {
-  const names = state.sessions.map((s) => s.by).join(", ");
-  return (
-    <div className="banner">
-      <i className="dot on" /><span>Remote Session Active - Connected by {names}{state.sessions.some((s) => s.recording) && " (recording)"}</span>
-      <button onClick={() => act({ type: "open", what: "main" })}>Open</button>
-      <button className="danger" onClick={() => state.sessions.forEach((s) => void act({ type: "end", sessionId: s.id }))}>Disconnect</button>
-    </div>
-  );
-}
-
 function App() {
   const [state, setState] = useState<UiState | null>(null);
   useEffect(() => host.onState(setState), []);
   const [view, id] = location.hash.slice(1).split("/");
   if (!state) return null;
   if (view === "prompt") return <Prompt state={state} id={id ?? ""} />;
-  if (view === "banner") return <Banner state={state} />;
   return <Main state={state} />;
 }
 

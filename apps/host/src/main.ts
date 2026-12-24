@@ -159,30 +159,6 @@ async function start(): Promise<void> {
     main.on("closed", () => (main = null));
   }
 
-  let banner: BrowserWindow | null = null;
-  /** Whoever sits at this computer can always see that someone is connected, and end it. */
-  function updateBanner(): void {
-    const wanted = sessions.active.length > 0;
-    if (!wanted) {
-      banner?.destroy();
-      banner = null;
-      return;
-    }
-    if (banner) return;
-    const { workArea } = screen.getPrimaryDisplay();
-    const width = 520;
-    banner = openUi("banner", {
-      x: workArea.x + Math.round((workArea.width - width) / 2), y: workArea.y, width, height: 44, frame: false, transparent: true, resizable: false, minimizable: false, maximizable: false,
-      fullscreenable: false, skipTaskbar: true, focusable: false, hasShadow: false, show: false,
-    });
-    banner.setAlwaysOnTop(true, "screen-saver");
-    banner.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-    banner.on("close", (e) => {
-      if (!quitting && sessions.active.length) e.preventDefault();
-    });
-    banner.once("ready-to-show", () => banner?.showInactive());
-  }
-
   let awake: number | null = null;
   /** With the display off, many programs stop drawing and the computer may fall asleep under the viewer's hands. */
   function keepAwake(): void {
@@ -231,7 +207,6 @@ async function start(): Promise<void> {
     cancelAsk: (sessionId) => closeAsk(sessionId, { result: "deny", permissions: asks.get(sessionId)!.prompt.permissions }),
     changed: () => {
       keepAwake();
-      updateBanner();
       publish();
     },
     chatArrived: ({ by }) => {
