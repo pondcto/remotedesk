@@ -51,6 +51,7 @@ npm test                     # unit and API tests, all packages at once
 npm run build                # needed once before the next two
 npm run test:e2e             # real server, site, host app and browser; screenshots in e2e/output
 npm run test:split           # the same with website and API on different addresses, as on Vercel and Railway
+npm run test:split -- vercel # the same with the API on Railway's own domain instead of yours
 E2E_RELAY=1 npm run test:e2e     # the same with every connection forced through the built-in relay
 npm run test:capture         # real screen and sound capture on this computer; prints numbers, saves no picture
 npm run build:service        # the C# service; the host tests include it once it's built

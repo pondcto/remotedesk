@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { Browser, startServer, type TestServer } from "./helpers.ts";
+import { Browser, ORIGIN, Peer, startServer, type TestServer } from "./helpers.ts";
 import { eq } from "drizzle-orm";
 import { schema } from "../src/db/index.ts";
 import { currentStep, totpAt, verifyTotp } from "../src/lib/totp.ts";
@@ -48,9 +48,37 @@ test("changes from another origin are refused", async () => {
   const b = await new Browser(server).signup("csrf");
   assert.equal((await b.call("PATCH", "/api/account", { name: "Evil" }, { origin: "https://evil.test" })).status, 403);
   await assert.rejects(async () => {
-    const { Peer } = await import("./helpers.ts");
     await Peer.open(`ws://127.0.0.1:${server.port}/ws`, { cookie: b.cookie, origin: "https://evil.test" });
   }, /refused 403/);
+});
+
+test("a pass opens one socket in place of the cookie", async (t) => {
+  const open = (query: string, origin = ORIGIN) => Peer.open(`ws://127.0.0.1:${server.port}/ws${query}`, { origin });
+  const b = await new Browser(server).signup("pass");
+  const create = async () => (await b.ok("POST", "/api/socket-pass", { guest: false })).pass as string;
+
+  const stale = await create();
+  const now = Date.now();
+  const clock = t.mock.method(Date, "now", () => now + 31_000);
+  await assert.rejects(open(`?pass=${stale}`), /refused 401/, "it expires");
+  clock.mock.restore();
+
+  const pass = await create();
+  const socket = await open(`?pass=${pass}`);
+  await socket.next("hello");
+  await assert.rejects(open(`?pass=${pass}`), /refused 401/, "it works once");
+  await assert.rejects(open("?pass=made-up"), /refused 401/);
+  await assert.rejects(open(`?guest=1&pass=${await create()}`), /refused 401/, "a sign-in isn't a guest");
+  await assert.rejects(open(`?pass=${await create()}`, "https://evil.test"), /refused 403/, "only the website may use it");
+
+  assert.equal((await new Browser(server).call("POST", "/api/socket-pass", { guest: false })).status, 401);
+  assert.equal((await b.call("POST", "/api/socket-pass", { guest: true })).status, 401, "a sign-in gets no guest pass");
+  assert.equal((await b.call("POST", "/api/socket-pass", { guest: false }, { origin: "https://evil.test" })).status, 403);
+
+  const late = await create();
+  await b.ok("POST", "/api/auth/logout");
+  assert.equal(await socket.closed, 4401, "signing out closes a socket opened with a pass");
+  await assert.rejects(open(`?pass=${late}`), /refused 401/, "a pass doesn't outlive the sign-in");
 });
 
 test("two-factor sign-in, one-time codes and recovery codes", async () => {

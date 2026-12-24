@@ -130,6 +130,15 @@ export function authRoutes(app: FastifyInstance, ctx: Ctx): void {
     return { ok: true };
   });
 
+  /** For a website that can't share its cookies with this server's own address, see `Hub.createPass`. */
+  app.post("/api/socket-pass", async (req) => {
+    const kind = parse(z.object({ guest: z.boolean() }), req.body).guest ? "guest" : "session";
+    const cookie = req.cookies[cookieName(ctx, kind)];
+    const valid = kind === "guest" ? secrets.readTicket<GuestTicket>("guest", cookie) : await readAuth(ctx, cookie);
+    if (!cookie || !valid) throw new AppError(401, "unauthenticated", "Please sign in.");
+    return { pass: ctx.hub.createPass(kind, cookie) };
+  });
+
   // Signed-in devices ---------------------------------------------------------------------------
 
   app.get("/api/auth/sessions", async (req) => {

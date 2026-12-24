@@ -13,7 +13,7 @@ import { cookieName, readAuth } from "./auth.ts";
 import type { Ctx } from "./context.ts";
 import { schema } from "./db/index.ts";
 import { Relay } from "./relay.ts";
-import { hashToken, randomDigits } from "./lib/crypto.ts";
+import { hashToken, randomDigits, randomToken } from "./lib/crypto.ts";
 import { AppError, Limiter } from "./lib/http.ts";
 
 const PING_EVERY = 10_000;
@@ -24,6 +24,7 @@ const HOST_GRACE = 60_000;
 /** A host that lost its connection may still deliver what it logged. */
 const LATE_REPORTS = 7 * 24 * 3_600_000;
 export const ACCESS_CODE_TTL = 10 * 60_000;
+const PASS_TTL = 30_000;
 
 export interface GuestTicket { id: string; name: string; deviceId: string }
 
@@ -54,6 +55,8 @@ export class Hub {
   #live = new Map<string, Live>();
   /** Ended since this process started. Their rows may still say "active" for a moment and must not be picked up again. */
   #ended = new Set<string>();
+  /** What each unused pass stands for: the cookie of whoever asked for it. */
+  #passes = new Map<string, { kind: "session" | "guest"; cookie: string; expiresAt: number }>();
   #requests = new Limiter(20, 60_000);
   /** Someone who keeps being refused shouldn't be able to keep asking. */
   #refusedGuests = new Limiter(3, 60 * 60_000);
@@ -99,6 +102,18 @@ export class Hub {
 
   // ---- connections -------------------------------------------------------------------------
 
+  /** Stands in for a cookie on one connection, for a website whose cookies browsers won't send to this server's address. */
+  createPass(kind: "session" | "guest", cookie: string): string {
+    const pass = randomToken();
+    this.#passes.set(pass, { kind, cookie, expiresAt: Date.now() + PASS_TTL });
+    return pass;
+  }
+  #redeemPass(kind: "session" | "guest", pass: string): string | undefined {
+    const found = this.#passes.get(pass);
+    this.#passes.delete(pass);
+    return found?.kind === kind && found.expiresAt > Date.now() ? found.cookie : undefined;
+  }
+
   async #upgrade(req: IncomingMessage, socket: Duplex, head: Buffer, ip: string): Promise<void> {
     const refuse = (status: string) => socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
     socket.on("error", () => socket.destroy());
@@ -120,14 +135,16 @@ export class Hub {
     if (!this.#ctx.config.origins.has(req.headers.origin ?? "")) return void refuse("403 Forbidden");
     const cookies = Object.fromEntries((req.headers.cookie ?? "").split(/;\s*/).map((c) => c.split(/=(.*)/s).slice(0, 2)));
 
+    const pass = url.searchParams.get("pass");
+
     if (url.searchParams.has("guest")) {
       const raw = cookies[cookieName(this.#ctx, "guest")];
-      const guest = this.#ctx.secrets.readTicket<GuestTicket>("guest", raw && decodeURIComponent(raw));
+      const guest = this.#ctx.secrets.readTicket<GuestTicket>("guest", pass ? this.#redeemPass("guest", pass) : raw && decodeURIComponent(raw));
       if (!guest) return void refuse("401 Unauthorized");
       return this.#wss.handleUpgrade(req, socket, head, (ws) =>
         this.#run(this.#addClient(ws, ip, { key: `guest:${guest.id}`, user: null, guest, authSessionId: null, mfa: false })));
     }
-    const auth = await readAuth(this.#ctx, cookies[cookieName(this.#ctx, "session")]);
+    const auth = await readAuth(this.#ctx, pass ? this.#redeemPass("session", pass) : cookies[cookieName(this.#ctx, "session")]);
     if (!auth) return void refuse("401 Unauthorized");
     this.#wss.handleUpgrade(req, socket, head, (ws) =>
       this.#run(this.#addClient(ws, ip, { key: `user:${auth.user.id}`, user: auth.user, guest: null, authSessionId: auth.session.id, mfa: auth.session.mfa })));
@@ -220,6 +237,7 @@ export class Hub {
       else conn.ws.ping(String(performance.now()));
     }
     for (const client of this.#clients) this.#toClient(client, { type: "beat" });
+    for (const [pass, { expiresAt }] of this.#passes) if (expiresAt <= now) this.#passes.delete(pass);
     for (const live of this.#live.values()) {
       if (!live.startedAt && now - live.createdAt > PENDING_LIMIT) this.#run(this.#finish(live, "The request expired"));
     }

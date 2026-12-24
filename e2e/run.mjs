@@ -13,9 +13,11 @@ const step = async (name, run) => {
   console.log(`ok   ${name} (${((Date.now() - t) / 1000).toFixed(1)}s)`);
 };
 const rig = await startRig();
-console.log(`${rig.relay ? "through the relay, " : ""}${rig.split ? "split addresses, " : ""}${rig.service ? "service mode, " : ""}rig up after ${((Date.now() - started) / 1000).toFixed(1)}s`);
+console.log(`${rig.relay ? "through the relay, " : ""}${rig.split ? `split addresses (${rig.split}), ` : ""}${rig.service ? "service mode, " : ""}rig up after ${((Date.now() - started) / 1000).toFixed(1)}s`);
 let app, page, failed = false;
 const problems = [];
+/** While the server is down on purpose, asking it for a new socket pass fails, and browsers log that. */
+let serverDown = false;
 
 try {
   const context = await rig.browser.newContext({ viewport: { width: 1344, height: 756 }, permissions: ["clipboard-read", "clipboard-write"], acceptDownloads: true });
@@ -23,7 +25,10 @@ try {
   await rig.relayOnly(context);
   page = await context.newPage();
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
-  page.on("console", (m) => { if (m.type() === "error") problems.push(`console: ${m.text()}`); });
+  page.on("console", (m) => {
+    const { url } = m.location();
+    if (m.type() === "error" && !(serverDown && url.endsWith("/api/socket-pass"))) problems.push(`console: ${m.text()} (${url})`);
+  });
   const shot = (name, p = page) => p.screenshot({ path: join(output, `${name}.png`) });
   const PIN = "482915";
   const button = (name, p = page) => p.getByRole("button", { name, exact: true });
@@ -174,6 +179,7 @@ try {
     await shot("7-files");
   });
   await step("restarting the server doesn't interrupt a running session", async () => {
+    serverDown = true;
     await rig.restartApi();
     await page.getByRole("tab", { name: "Desktop Control" }).click();
     const frames = () => page.getByTestId("remote-video").evaluate((v) => v.getVideoPlaybackQuality().totalVideoFrames);
@@ -181,6 +187,7 @@ try {
     await until("more frames", async () => (await frames()) > before + 10);
     // Host and browser both find their way back, and the server knows the session again.
     await until("the session to be listed again", () => page.evaluate((API) => fetch(API + "/api/devices", { credentials: "include" }).then((r) => r.json()).then((r) => r.devices[0].online && r.devices[0].activeSessions.length === 1), rig.publicApi), 15_000);
+    serverDown = false;
   });
   await step("after the computer restarts, the page reconnects without asking for anything", async () => {
     await app.close();

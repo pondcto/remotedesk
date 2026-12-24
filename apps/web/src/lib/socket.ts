@@ -1,6 +1,8 @@
 import type { ClientToServer, ServerToClient } from "@remotemorrow/protocol";
-import { API_URL } from "./api";
+import { API_URL, api } from "./api";
 
+/** Set where the socket has to go to another site than the page's, which gets no cookies. A one-time pass takes their place. */
+const SOCKET_URL = process.env.SOCKET_URL ?? "";
 const CONNECT_WITHIN = 8_000;
 /** The server says something at least every 10 seconds. */
 const QUIET_LIMIT = 35_000;
@@ -14,6 +16,8 @@ export class Socket {
   #openListeners = new Set<() => void>();
   #queue: ClientToServer[] = [];
   #attempt = 0;
+  /** Counts tries, so that a pass arriving late for an abandoned one is ignored. */
+  #turn = 0;
   #watchdog: ReturnType<typeof setTimeout> | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #closed = false;
@@ -44,12 +48,25 @@ export class Socket {
     }, ms);
   }
   #retry(): void {
+    this.#turn++;
     clearTimeout(this.#timer);
     this.#timer = setTimeout(() => this.#connect(), Math.min(15_000, 500 * 2 ** this.#attempt++) * (0.5 + Math.random() / 2));
   }
 
   #connect(): void {
-    const ws = new WebSocket(`${(API_URL || location.origin).replace(/^http/, "ws")}${this.#path}`);
+    if (!SOCKET_URL) return this.#open(`${(API_URL || location.origin).replace(/^http/, "ws")}${this.#path}`);
+    const turn = ++this.#turn;
+    const current = () => turn === this.#turn && !this.#closed;
+    clearTimeout(this.#watchdog);
+    this.#watchdog = setTimeout(() => current() && this.#retry(), CONNECT_WITHIN);
+    const guest = this.#path.includes("?");
+    api<{ pass: string }>("POST", "/socket-pass", { guest }).then(
+      ({ pass }) => current() && this.#open(`${SOCKET_URL}${this.#path}${guest ? "&" : "?"}pass=${pass}`),
+      () => current() && this.#retry(),
+    );
+  }
+  #open(url: string): void {
+    const ws = new WebSocket(url);
     this.#ws = ws;
     this.#expect(ws, CONNECT_WITHIN);
     ws.onopen = () => {

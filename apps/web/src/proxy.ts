@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const api = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+const socket = process.env.SOCKET_URL ?? "";
 
 /** A page that can drive other computers must never run a script we didn't ship, hence a fresh nonce per request. */
 export function proxy(request: NextRequest) {
@@ -12,7 +13,7 @@ export function proxy(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'", // The terminal sets inline styles.
     "img-src 'self' blob: data:",
     "media-src 'self' blob:",
-    `connect-src 'self'${api ? ` ${api} ${api.replace(/^http/, "ws")}` : ""}${dev ? " ws:" : ""}`,
+    `connect-src 'self'${api ? ` ${api} ${api.replace(/^http/, "ws")}` : ""}${socket && ` ${socket}`}${dev ? " ws:" : ""}`,
     "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
   ].join("; ");
   const headers = new Headers(request.headers);

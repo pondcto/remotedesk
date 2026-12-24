@@ -35,11 +35,19 @@ export const until = async (what, check, ms = 20_000) => {
 
 /** The API's address in split mode. Fixed, as it becomes part of the website when that is built. */
 export const SPLIT_API_PORT = 41999;
+/** The build and its settings for each way to host the website and the API on different addresses. */
+export const SPLITS = {
+  /** Both under one domain, so the browser sends the sign-in cookie to either. */
+  1: { NEXT_DIST_DIR: ".next-split", NEXT_PUBLIC_API_URL: `http://localhost:${SPLIT_API_PORT}` },
+  /** The API on its host's own domain. "127.0.0.1" and "localhost" count as different sites, so no cookies there. Vercel passes on /api. */
+  vercel: { NEXT_DIST_DIR: ".next-vercel", VERCEL: "1", API_URL: `http://127.0.0.1:${SPLIT_API_PORT}` },
+};
 
 export async function startRig() {
   // Like Vercel and Railway: website and API on different addresses. Needs its own build, see "test:split" in package.json.
-  const split = process.env.E2E_SPLIT === "1";
-  const build = split ? ".next-split" : ".next";
+  const split = SPLITS[process.env.E2E_SPLIT];
+  const viaWebsite = !split?.NEXT_PUBLIC_API_URL;
+  const build = split?.NEXT_DIST_DIR ?? ".next";
   if (!existsSync(join(root, "apps/web", build, "BUILD_ID"))) throw new Error("Build the website first: npm run build -w @remotemorrow/web");
   const dir = mkdtempSync(join(tmpdir(), "rm-e2e-"));
   const [apiPort, webPort] = [await freePort(), await freePort()];
@@ -60,11 +68,11 @@ export async function startRig() {
   const apiUp = () => until("API", async () => (await fetch(`http://127.0.0.1:${apiPort}/api/health`)).ok);
   // Rewrites are fixed at build time, so a small proxy stands in for Caddy and splits /api and /ws off to the API.
   const nextPort = await freePort();
-  start("web", [join(root, "node_modules/next/dist/bin/next"), "start", "--port", String(nextPort)], join(root, "apps/web"), { NODE_ENV: "production", ...(split ? { NEXT_DIST_DIR: build, NEXT_PUBLIC_API_URL: `http://localhost:${SPLIT_API_PORT}` } : {}) });
+  start("web", [join(root, "node_modules/next/dist/bin/next"), "start", "--port", String(nextPort)], join(root, "apps/web"), { NODE_ENV: "production", ...split });
   const { createProxy } = await import("./proxy.mjs");
-  // In split mode nothing on the website's address may lead to the API, or a wrong address would go unnoticed.
+  // In split mode this proxy never leads from the website's address to the API, or a wrong address would go unnoticed.
   const proxies = split
-    ? [await createProxy(webPort, { api: nextPort, web: nextPort }), await createProxy(SPLIT_API_PORT, { api: apiPort, web: apiPort })]
+    ? [await createProxy(webPort, { api: nextPort, web: nextPort }, { sockets: false }), await createProxy(SPLIT_API_PORT, { api: apiPort, web: apiPort })]
     : [await createProxy(webPort, { api: apiPort, web: nextPort })];
   const proxy = { pending: () => proxies.flatMap((p) => p.pending()), close: () => proxies.forEach((p) => p.close()) };
   const killAll = () => {
@@ -113,7 +121,7 @@ export async function startRig() {
   });
 
   return {
-    relay: !!relay, relayOnly, service, split, dir, web, publicApi: split ? `http://localhost:${SPLIT_API_PORT}` : web, api: `http://127.0.0.1:${apiPort}`, log, browser, host, hostWindow, pending: proxy.pending,
+    relay: !!relay, relayOnly, service, split: split && process.env.E2E_SPLIT, dir, web, publicApi: viaWebsite ? web : split.NEXT_PUBLIC_API_URL, api: `http://127.0.0.1:${apiPort}`, log, browser, host, hostWindow, pending: proxy.pending,
     async restartApi() {
       const gone = new Promise((r) => api.once("exit", r));
       api.kill();

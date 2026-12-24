@@ -2,7 +2,8 @@
 import { createServer, request } from "node:http";
 import { connect } from "node:net";
 
-export function createProxy(port, targets) {
+/** `sockets: false` answers WebSockets the way Vercel does, which can't pass them on. */
+export function createProxy(port, targets, { sockets = true } = {}) {
   const pick = (url) => (/^\/(api|ws)(\/|\?|$)/.test(url) ? targets.api : targets.web);
   const open = new Map();
   const server = createServer((req, res) => {
@@ -21,6 +22,7 @@ export function createProxy(port, targets) {
   // Never expire idle connections. Some VPN and antivirus drivers hide the close from the browser, whose next request then hangs.
   server.keepAliveTimeout = 0;
   server.on("upgrade", (req, socket, head) => {
+    if (!sockets) return socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
     const up = connect(pick(req.url), "127.0.0.1", () => {
       up.write(`${req.method} ${req.url} HTTP/1.1\r\n${req.rawHeaders.reduce((s, v, i) => s + (i % 2 ? `${v}\r\n` : `${v}: `), "")}\r\n`);
       up.write(head);

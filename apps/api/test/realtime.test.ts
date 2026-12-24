@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { FULL_PERMISSIONS, VIEW_ONLY } from "@remotemorrow/protocol";
-import { Browser, hostSocket, INFO, startServer, type TestServer } from "./helpers.ts";
+import { Browser, hostSocket, INFO, ORIGIN, Peer, startServer, type TestServer } from "./helpers.ts";
 
 let server: TestServer;
 before(async () => { server = await startServer(); });
@@ -192,6 +192,10 @@ test("quick connect: single-use code, one computer, never system access", async 
   await host.next("access-code.cleared");
   assert.equal((await guest.call("POST", "/api/quick-connect", { code, name: "Again" })).status, 404);
   await assert.rejects(guest.socket(), /refused 401/, "a guest ticket isn't a sign-in");
+  const { pass } = await guest.ok("POST", "/api/socket-pass", { guest: true });
+  const withPass = await Peer.open(`ws://127.0.0.1:${server.port}/ws?guest=1&pass=${pass}`, { origin: ORIGIN });
+  await withPass.next("hello");
+  withPass.ws.close();
   const socket = await guest.socket("/ws?guest=1");
   socket.send({ type: "session.request", deviceId: second.device.deviceId });
   assert.equal((await socket.next("error")).code, "not_found");

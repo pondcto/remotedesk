@@ -37,6 +37,12 @@ Keep a copy of `APP_SECRET` somewhere safe. Without it, two-factor and webhook s
 2. Add the environment variable `NEXT_PUBLIC_API_URL` = `https://api.remotemorrow.com`. It becomes part of the site when it's built, so changing it takes a new deployment.
 3. Deploy, then add the domains `remotemorrow.com` and `www.remotemorrow.com`, one redirecting to the other. Either way round works.
 
+### Without `api.remotemorrow.com`
+
+The API can also stay on the address Railway gives it. Skip the custom domain and the `api` DNS record, and on Vercel set `API_URL` = `https://….up.railway.app` **instead of** `NEXT_PUBLIC_API_URL`. Don't put that address in `NEXT_PUBLIC_API_URL`: browsers treat it as another site and won't send the sign-in cookie there.
+
+The website then passes on ordinary requests, and the page opens its live connection at Railway directly, with a pass that works once. Everything still works, but sign-ins are likely to show Vercel's address instead of the visitor's in the audit log, and visitors then share the limits on attempts per address.
+
 Vercel's own preview addresses can show the site but not sign in: the API only accepts the domain in `PUBLIC_URL`.
 
 ## 3. DNS
