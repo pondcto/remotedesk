@@ -23,7 +23,8 @@ jobs:
       - name: Migrations apply to a real PostgreSQL server
         working-directory: apps/api
         env: { DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }
-        run: node -e "import('./src/db/index.ts').then(async m => { const { close } = await m.openDatabase({ databaseUrl: process.env.DATABASE_URL, dataDir: '' }); await close(); })"
+        run: |
+          node -e "import('./src/db/index.ts').then(async (m) => (await m.openDatabase({ databaseUrl: process.env.DATABASE_URL, dataDir: '' })).close())"
 
   e2e:
     runs-on: windows-latest
