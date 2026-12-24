@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.next*
+**/.data
+**/release
+.git
+*.jpeg
+downloads
+e2e
+.env*

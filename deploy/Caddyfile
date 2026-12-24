@@ -1,0 +1,32 @@
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+	@api path /api/* /ws /ws/*
+	handle @api {
+		reverse_proxy api:4000 {
+			# Replaces anything a visitor sent, so the API can trust the address it logs and rate-limits by.
+			header_up X-Forwarded-For {remote_host}
+			# Hosts and viewers stay connected for days. Let them finish when Caddy reloads.
+			stream_close_delay 5m
+		}
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+# The host app talks to the API here.
+api.{$DOMAIN} {
+	header -Server
+	reverse_proxy api:4000 {
+		header_up X-Forwarded-For {remote_host}
+		stream_close_delay 5m
+	}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}

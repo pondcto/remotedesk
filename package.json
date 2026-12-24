@@ -1,0 +1,36 @@
+{
+  "name": "remotemorrow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RemoteMorrow - browser-based remote access to your own computers",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24.7"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:host": "npm run dev -w @remotemorrow/host",
+    "build": "npm run build -w @remotemorrow/api && npm run build -w @remotemorrow/web && npm run build -w @remotemorrow/host",
+    "build:service": "node scripts/service.mjs",
+    "typecheck": "node scripts/parallel.mjs typecheck",
+    "test": "node scripts/parallel.mjs test",
+    "test:e2e": "node e2e/run.mjs",
+    "release:host": "npm run build:service && npm run dist -w @remotemorrow/host && node e2e/packaged.mjs",
+    "test:split": "node e2e/split.mjs",
+    "test:service": "node e2e/service.mjs",
+    "test:capture": "node e2e/capture.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "~5.9.3"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}

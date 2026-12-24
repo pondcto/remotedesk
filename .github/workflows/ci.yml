@@ -1,0 +1,47 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -w @remotemorrow/protocol -w @remotemorrow/api
+      - name: Migrations apply to a real PostgreSQL server
+        working-directory: apps/api
+        env: { DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }
+        run: node -e "import('./src/db/index.ts').then(async m => { const { close } = await m.openDatabase({ databaseUrl: process.env.DATABASE_URL, dataDir: '' }); await close(); })"
+
+  e2e:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 26, cache: npm }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: npm ci
+      - run: npx install-electron
+      - run: npm run build:service
+      - run: npm test -w @remotemorrow/host
+      - run: npm run build -w @remotemorrow/web
+      - run: npm run build -w @remotemorrow/host
+      - run: npm run test:e2e
+      - run: npm run test:e2e
+        env: { E2E_SERVICE: "1" }
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: e2e-output, path: e2e/output }

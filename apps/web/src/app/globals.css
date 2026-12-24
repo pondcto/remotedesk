@@ -1,0 +1,38 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@theme {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
+  /* Sampled from the design files. */
+  --color-page: #0f1629;
+  --color-panel: #1b2738;
+  --color-panel-2: #243145;
+  --color-field: #2b384b;
+  --color-line: #334256;
+  --color-ink: #f1f5f9;
+  --color-dim: #a3b1c6;
+  --color-brand: #5053e3;
+  --color-brand-hi: #6366f1;
+  --color-blue: #2563eb;
+  --color-blue-hi: #3b76f6;
+  --color-ok: #4ade80;
+  --color-warn: #fbbf24;
+  --color-bad: #f87171;
+  --color-stage: #17181c;
+  --color-stage-2: #232428;
+}
+
+@layer base {
+  html { color-scheme: dark; scroll-behavior: smooth; }
+  body { @apply bg-page font-sans text-sm text-ink antialiased; }
+  button:not(:disabled), [role="button"], select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-blue-hi); outline-offset: 2px; }
+  ::selection { background: #2563eb99; }
+  dialog::backdrop { background: rgb(2 6 23 / 0.7); }
+  * { scrollbar-color: #475569 transparent; scrollbar-width: thin; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

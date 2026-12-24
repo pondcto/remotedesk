@@ -1,0 +1,42 @@
+appId: com.remotemorrow.host
+productName: RemoteMorrow Host
+copyright: RemoteMorrow
+electronVersion: 45.8.2
+directories: { output: release, buildResources: build }
+files:
+  - dist/**
+  - package.json
+  - "!**/*.{map,pdb,md,ts}"
+  - "!**/node_modules/node-pty/{deps,src,scripts,third_party}/**"
+  - "!**/node_modules/node-pty/prebuilds/win32-arm64/**"
+  - "!**/node_modules/koffi/{doc,vendor}/**"
+electronLanguages: [en, en-US]
+# Native code can't be loaded from inside the archive.
+asarUnpack: ["**/node_modules/koffi/**", "**/node_modules/@koromix/**", "**/node_modules/node-pty/**"]
+npmRebuild: false
+artifactName: RemoteMorrow-Host-${version}-${os}-${arch}.${ext}
+win:
+  target: [{ target: nsis, arch: [x64] }]
+  # The C# program behind the Windows service. Build it first: npm run build:service
+  extraResources: [{ from: ../service/dist, to: service, filter: ["*.exe"] }]
+nsis:
+  include: build/installer.nsh
+  oneClick: true
+  # In Program Files, where only administrators can change what the service runs.
+  perMachine: true
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+mac:
+  # npm installs native modules for the machine it runs on, so an Intel build has to be made on an Intel Mac.
+  target: [{ target: dmg, arch: [arm64] }]
+  category: public.app-category.utilities
+  hardenedRuntime: true
+  extendInfo:
+    LSUIElement: false
+    NSScreenCaptureUsageDescription: RemoteMorrow Host shows this screen to people you allow to connect.
+linux:
+  target: [AppImage, deb, rpm]
+  category: Network
+  maintainer: RemoteMorrow <support@remotemorrow.com>
+  executableName: remotemorrow-host
+deb: { depends: [libxtst6, libx11-6, libnotify4, libnss3] }

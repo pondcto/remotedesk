@@ -1,0 +1,87 @@
+name: remotemorrow
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [web, api]
+
+  web:
+    build: { context: .., dockerfile: deploy/web.Dockerfile }
+    restart: unless-stopped
+
+  # Presence and session state live in this process, so run exactly one. Restarts don't drop running sessions.
+  api:
+    build: { context: .., dockerfile: deploy/api.Dockerfile }
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN}
+      DATABASE_URL: postgres://remotemorrow:${POSTGRES_PASSWORD}@db:5432/remotemorrow
+      APP_SECRET: ${APP_SECRET}
+      TRUST_PROXY: "true"
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
+      STUN_URLS: stun:${TURN_DOMAIN}:3478
+      TURN_URLS: turn:${TURN_DOMAIN}:3478?transport=udp,turn:${TURN_DOMAIN}:3478?transport=tcp
+      TURN_SECRET: ${TURN_SECRET}
+      DOWNLOADS_DIR: /downloads
+    volumes:
+      - ../downloads:/downloads:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: remotemorrow
+      POSTGRES_DB: remotemorrow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U remotemorrow"]
+      interval: 5s
+      retries: 20
+
+  # Relays encrypted traffic when two networks won't allow a direct route. Host networking avoids mapping thousands of ports.
+  turn:
+    image: coturn/coturn:4
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --realm=${TURN_DOMAIN}
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET}
+      - --external-ip=${PUBLIC_IP}
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49400
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers
+      - --stale-nonce=600
+      - --user-quota=12
+      - --total-quota=1200
+      # A relay must never become a way into private networks, including this server's own.
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --denied-peer-ip=::1
+      - --denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+      - --denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+
+volumes:
+  caddy-data:
+  db-data:

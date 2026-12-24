@@ -1,0 +1,41 @@
+name: Release host app
+# Push a tag such as host-v1.0.0. Copy the resulting installers into downloads/ on the server.
+on:
+  push: { tags: ["host-v*"] }
+permissions: { contents: read }
+
+jobs:
+  build:
+    strategy:
+      matrix: { os: [windows-latest, macos-latest, ubuntu-latest] }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 26, cache: npm }
+      - run: npm ci
+      - if: runner.os == 'Windows'
+        uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - if: runner.os == 'Windows'
+        run: npm run build:service
+      # node-pty ships ready-made binaries for Windows and macOS only.
+      - if: runner.os == 'Linux'
+        run: npm rebuild node-pty --ignore-scripts=false
+      - run: npm run dist -w @remotemorrow/host
+        env:
+          # Without these the installers still build, but Windows and macOS warn people about them.
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-${{ runner.os }}
+          path: |
+            apps/host/release/*.exe
+            apps/host/release/*.dmg
+            apps/host/release/*.AppImage
+            apps/host/release/*.deb
+            apps/host/release/*.rpm
