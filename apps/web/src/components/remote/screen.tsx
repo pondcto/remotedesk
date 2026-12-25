@@ -48,9 +48,10 @@ export function useSystemAction(session: RemoteSession) {
 
 function Tool({ icon: Icon, label, status, tone, active, disabled, onClick, testId }: { icon: LucideIcon; label: string; status?: string; tone?: "ok" | "bad"; active?: boolean; disabled?: boolean; onClick: () => void; testId?: string }) {
   return (
-    <button type="button" data-testid={testId} onClick={onClick} disabled={disabled} aria-pressed={active} className="group flex shrink-0 flex-col items-center gap-1 px-1 text-[10px] leading-none text-slate-200 disabled:opacity-35 disabled:pointer-events-none">
-      <span className={cx("grid h-7 w-9 place-items-center rounded-md border transition-colors", active ? "border-line bg-stage-2" : "border-transparent group-hover:bg-stage-2", tone === "bad" && "text-bad")}><Icon size={17} /></span>
-      <span>{label}</span><span className={cx("h-2.5", tone === "ok" ? "text-ok" : "text-dim")}>{status}</span>
+    <button type="button" title={status ? `${label} · ${status}` : label} data-testid={testId} onClick={onClick} disabled={disabled} aria-pressed={active} aria-label={label} className={cx("group relative grid size-8 shrink-0 place-items-center rounded-md text-slate-200 transition-colors disabled:opacity-35 disabled:pointer-events-none", active ? "bg-white/15" : "hover:bg-white/10", tone === "bad" && "text-bad")}>
+      <Icon size={16} />
+      {tone === "ok" && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-green-500" />}
+      {tone === "bad" && status && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-red-500 animate-pulse" />}
     </button>
   );
 }
@@ -67,12 +68,11 @@ function MenuTool({ icon, label, status, children, disabled }: { icon: LucideIco
   return (
     <div ref={ref} aria-haspopup="menu" className="relative">
       <Tool icon={icon} label={label} status={status ?? "▾"} disabled={disabled} active={!!at} onClick={() => { const r = ref.current!.getBoundingClientRect(); setAt(at ? null : { left: Math.min(r.left, innerWidth - 240), top: r.bottom + 6 }); }} />
-      {/* Fixed, because the toolbar scrolls sideways on small screens and would clip it. */}
       {at && <div role="menu" style={at} className="fixed z-40 w-56 rounded-lg border border-line bg-stage-2 p-1.5 shadow-xl [&>button]:flex [&>button]:w-full [&>button]:items-center [&>button]:gap-2.5 [&>button]:rounded-md [&>button]:px-3 [&>button]:py-2 [&>button]:text-left [&>button:hover]:bg-white/10">{children(() => setAt(null))}</div>}
     </div>
   );
 }
-const Divider = () => <span className="mx-0.5 h-9 w-px shrink-0 bg-white/10" />;
+const Divider = () => <span className="mx-0.5 h-6 w-px shrink-0 bg-white/10" />;
 
 export function Screen({ session, initialView }: { session: RemoteSession; initialView: View }) {
   const state = useSession(session);
@@ -152,8 +152,8 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
   const index = displays.findIndex((d) => d.id === displayId);
   const canClipboard = clipboard !== "off";
   const tools = (
-    <div className="flex min-w-0 items-start gap-0.5 overflow-x-auto pb-0.5">
-      <MenuTool icon={Monitor} label="Monitor" status={`${index + 1} / ${displays.length} ▾`} disabled={!displays.length}>{(close) => displays.map((d, i) => <button key={d.id} role="menuitemradio" aria-checked={d.id === displayId} type="button" onClick={() => { close(); session.selectDisplay(d.id).catch(fail); }}><Monitor size={16} className={d.id === displayId ? "text-blue-400" : "text-dim"} /><span>{i + 1}. {d.label}<span className="block text-xs text-dim">{d.width} x {d.height}{d.primary && ", main"}</span></span></button>)}</MenuTool>
+    <div className="flex min-w-0 items-center gap-0.5 overflow-x-auto">
+      <MenuTool icon={Monitor} label="Monitor" status={`${index + 1}/${displays.length}`} disabled={!displays.length}>{(close) => displays.map((d, i) => <button key={d.id} role="menuitemradio" aria-checked={d.id === displayId} type="button" onClick={() => { close(); session.selectDisplay(d.id).catch(fail); }}><Monitor size={16} className={d.id === displayId ? "text-blue-400" : "text-dim"} /><span>{i + 1}. {d.label}<span className="block text-xs text-dim">{d.width} x {d.height}{d.primary && ", main"}</span></span></button>)}</MenuTool>
       <Tool icon={Proportions} label="Scale" status={prefs.scale === "fit" ? "Fit" : "Actual"} active={prefs.scale === "actual"} onClick={() => setPrefs({ scale: prefs.scale === "fit" ? "actual" : "fit" })} />
       <Tool icon={full ? Minimize : Maximize} label="Full Screen" onClick={toggleFull} />
       <Divider />
@@ -170,22 +170,22 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
       <Tool icon={muted ? VolumeX : Volume2} label="Audio" status={muted ? "Muted" : "On"} tone={muted ? "bad" : "ok"} disabled={!perm.audio} onClick={() => setSound(muted)} />
       <Tool icon={CircleDot} label="Record Session" status={recording ? "Recording" : undefined} tone={recording ? "bad" : undefined} active={recording} onClick={toggleRecording} testId="tool-record" />
       <Tool icon={RotateCw} label="Reboot" disabled={!perm.system} onClick={() => act("restart")} />
-      <Tool icon={List} label="Task Mgr" disabled={!perm.system} onClick={() => setView("processes")} />
+      <Tool icon={List} label="Task Manager" disabled={!perm.system} onClick={() => setView("processes")} />
       <Divider />
       <Tool icon={Settings} label="Settings" onClick={() => setSettings(true)} />
-      {!panel && <Tool icon={PanelRight} label="Panel" onClick={() => setPanel(true)} />}
+      {!panel && <Tool icon={PanelRight} label="Side Panel" onClick={() => setPanel(true)} />}
     </div>
   );
-  const disconnect = <button type="button" data-testid="disconnect" onClick={() => session.end()} className="flex shrink-0 flex-col items-center gap-1 text-[10px] leading-none"><span className="grid h-7 w-12 place-items-center rounded-md bg-red-600 text-white hover:bg-red-500"><X size={18} /></span>Disconnect</button>;
+  const disconnect = <button type="button" title="Disconnect" data-testid="disconnect" onClick={() => session.end()} aria-label="Disconnect" className="grid size-8 shrink-0 place-items-center rounded-md bg-red-600 text-white transition-colors hover:bg-red-500"><X size={16} /></button>;
 
   return (
     <div ref={root} className={cx("flex h-dvh flex-col", view === "desktop" ? "bg-stage" : "bg-page")}>
       <title>{`${device?.name} - RemoteMorrow`}</title>
       {view === "desktop" ? (
-        <header className="flex items-start gap-2 border-b border-white/10 px-3 pt-2.5 pb-1.5">
-          <Logo size={34} className="mt-0.5 max-md:hidden" />
-          <div className="min-w-0 flex-1 basis-44 pt-0.5 max-md:hidden"><h1 className="font-semibold">RemoteMorrow</h1><p data-testid="session-line" className="line-clamp-2 text-[11px] leading-snug text-dim">Connected: {device?.name} ({device?.osVersion}) &bull; {stats.height ? `${stats.height}p @ ${stats.fps}fps` : "No picture yet"} &bull; Latency: {stats.rttMs ?? "-"}ms &bull; <span title={[stats.route, stats.tls, stats.cipher].filter(Boolean).join(", ")}>Encrypted</span></p></div>
-          {tools}{disconnect}
+        <header className="flex items-center gap-2 border-b border-white/10 px-2 py-1.5">
+          <Logo size={22} className="shrink-0 max-md:hidden" />
+          <div className="min-w-0 max-md:hidden"><h1 data-testid="session-line" className="truncate text-sm font-medium">{device?.name}<span className="ml-2 text-[11px] font-normal text-dim">{stats.height ? `${stats.height}p ${stats.fps}fps` : ""}{stats.rttMs !== null ? ` · ${stats.rttMs}ms` : ""}{stats.route ? ` · ${stats.route}` : ""}</span></h1></div>
+          <div className="min-w-0 flex-1" />{tools}{disconnect}
         </header>
       ) : (
         <header className="flex items-center gap-3 border-b border-line px-4 pt-3">
@@ -197,9 +197,9 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
       )}
       {notes && warnings.length > 0 && <div role="status" className="flex items-start gap-2.5 border-b border-amber-900/60 bg-amber-950/50 px-4 py-2 text-amber-200"><TriangleAlert size={16} className="mt-0.5 shrink-0" /><div className="flex-1">{warnings.map((w) => <p key={w}>{w}</p>)}</div><IconButton icon={X} label="Dismiss" className="!size-6" onClick={() => setNotes(false)} /></div>}
       <div className={cx("flex min-h-0 flex-1", view !== "desktop" && "hidden")}>
-        <div className="relative flex min-w-0 flex-1 p-3">
+        <div className="relative flex min-w-0 flex-1 p-1.5">
           <Desktop session={session} scale={prefs.scale} captured={captured} clipboardOn={clipboardOn} muted={muted} hidden={view !== "desktop"} />
-          {!full && state.secure && <p data-testid="status" data-secure className="pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-b-md bg-slate-800/90 px-3.5 py-1.5 text-xs whitespace-nowrap max-sm:hidden"><span className="size-2 rounded-full bg-green-500" />Windows security screen</p>}
+          {!full && state.secure && <p data-testid="status" data-secure className="pointer-events-none absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-b-md bg-slate-800/90 px-3 py-1 text-xs whitespace-nowrap max-sm:hidden"><span className="size-2 rounded-full bg-green-500" />Windows security screen</p>}
         </div>
         {panel && !full && <SidePanel session={session} stats={history} onClose={() => setPanel(false)} />}
       </div>
