@@ -160,7 +160,7 @@ async function start(): Promise<void> {
       main.show();
       return main.focus();
     }
-    main = openUi("main", { width: 440, height: 720, minWidth: 400, minHeight: 560, title: "RemoteMorrow Host", backgroundColor: "#0f172a", icon: asset("icon.png"), autoHideMenuBar: true });
+    main = openUi("main", { width: 440, height: 720, minWidth: 400, minHeight: 560, title: "RemoteMorrow Host", backgroundColor: "#0f172a", icon: asset("icon.png"), autoHideMenuBar: true, skipTaskbar: true });
     // Closing the window leaves the host running in the tray, or the computer would become unreachable.
     main.on("close", (e) => {
       if (quitting) return;
