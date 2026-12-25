@@ -16,7 +16,7 @@ const rig = await startRig();
 console.log(`${rig.relay ? "through the relay, " : ""}${rig.split ? `split addresses (${rig.split}), ` : ""}${rig.service ? "service mode, " : ""}rig up after ${((Date.now() - started) / 1000).toFixed(1)}s`);
 let app, page, failed = false;
 const problems = [];
-/** While the server is down on purpose, asking it for a new socket pass fails, and browsers log that. */
+/** While the server is down on purpose, the page can't get its socket back, nor the pass that some set-ups need for it. Browsers log that. */
 let serverDown = false;
 
 try {
@@ -27,7 +27,8 @@ try {
   page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
   page.on("console", (m) => {
     const { url } = m.location();
-    if (m.type() === "error" && !(serverDown && url.endsWith("/api/socket-pass"))) problems.push(`console: ${m.text()} (${url})`);
+    const expected = serverDown && (url.endsWith("/api/socket-pass") || /^WebSocket connection to '[^']*\/ws[?']/.test(m.text()));
+    if (m.type() === "error" && !expected) problems.push(`console: ${m.text()} (${url})`);
   });
   const shot = (name, p = page) => p.screenshot({ path: join(output, `${name}.png`) });
   const PIN = "482915";
