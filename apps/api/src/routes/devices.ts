@@ -169,7 +169,14 @@ export function deviceRoutes(app: FastifyInstance, ctx: Ctx): void {
     const { user } = await requireAuth(ctx, req);
     const body = parse(z.object({ deviceId: z.uuid(), username: Username, permissions: Permissions }), req.body);
     if (body.username === user.username) throw badRequest("You already have access to your own computers.");
-    const device = await ownDevice(user, { id: body.deviceId });
+    let device: typeof devices.$inferSelect;
+    if (user.role === "admin") {
+      const [d] = await db.select().from(devices).where(eq(devices.id, body.deviceId));
+      if (!d) throw notFound("Computer");
+      device = d;
+    } else {
+      device = await ownDevice(user, { id: body.deviceId });
+    }
     const [person] = await db.select().from(users).where(and(eq(users.username, body.username), isNull(users.disabledAt)));
     if (!person) throw new AppError(404, "no_such_user", "Nobody has that username. Ask them to sign up first, then share again.");
     await db.insert(shares).values({ deviceId: device.id, userId: person.id, permissions: body.permissions })

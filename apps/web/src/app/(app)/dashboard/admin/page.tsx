@@ -1,15 +1,36 @@
 "use client";
 import Link from "next/link";
 import { useDeferredValue, useMemo, useState } from "react";
-import { ArrowLeftRight, Eye, Search } from "lucide-react";
-import { formatDeviceId } from "@remotemorrow/protocol";
+import { ArrowLeftRight, Eye, Search, Share2 } from "lucide-react";
+import { formatDeviceId, FULL_PERMISSIONS, VIEW_ONLY, type Permissions } from "@remotemorrow/protocol";
 import { useAccount } from "@/components/account";
-import { useDevices } from "@/components/devices";
+import { PermissionBoxes, useDevices } from "@/components/devices";
 import { PageTitle } from "@/components/shell";
-import { Alert, Badge, Button, buttonClass, Card, cx, Empty, Input, Modal, OsIcon, Spinner, Table, useFeedback } from "@/components/ui";
-import { api, message, refresh, stamp, timeAgo, useQuery } from "@/lib/api";
+import { Alert, Badge, Button, buttonClass, Card, cx, Empty, Field, Input, Modal, OsIcon, Spinner, Table, useFeedback, useSubmit } from "@/components/ui";
+import { api, message, refresh, stamp, timeAgo, useQuery, type Device } from "@/lib/api";
 
 interface Row { id: string; name: string; username: string; role: "user" | "admin"; createdAt: string; disabledAt: string | null; twoFactor: boolean; devices: number }
+
+function GrantAccess({ device, onClose }: { device: Device; onClose: () => void }) {
+  const { toast } = useFeedback();
+  const [permissions, setPermissions] = useState<Permissions>({ ...FULL_PERMISSIONS });
+  const { busy, error, onSubmit } = useSubmit(async (d) => {
+    await api("POST", "/shares", { deviceId: device.id, username: d.get("username"), permissions });
+    toast(`Access granted on ${device.name}.`);
+    refresh("/devices", "/shares");
+    onClose();
+  });
+  return (
+    <Modal title={`Grant access to ${device.name}`} onClose={onClose}>
+      <form onSubmit={onSubmit} className="space-y-4">
+        <Field label="Username" name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={32} autoFocus hint="They need an account on this site." />
+        <fieldset><legend className="mb-2 font-medium">Permissions</legend><PermissionBoxes value={permissions} onChange={setPermissions} /></fieldset>
+        {error && <Alert>{error}</Alert>}
+        <Button type="submit" variant="primary" icon={Share2} busy={busy} className="w-full">Grant access</Button>
+      </form>
+    </Modal>
+  );
+}
 
 export default function Page() {
   const { user: me } = useAccount();
@@ -30,6 +51,7 @@ export default function Page() {
     await api<{ url: string }>("POST", `/admin/users/${u.id}/reset-link`).then(({ url }) => setLink({ username: u.username, url }), (e) => toast(message(e), "bad"));
   }
   const { devices, loading: devicesLoading } = useDevices();
+  const [sharing, setSharing] = useState<Device | null>(null);
   const [dq, setDq] = useState("");
   const shownDevices = useMemo(() => {
     const needle = dq.trim().toLowerCase();
@@ -65,13 +87,14 @@ export default function Page() {
                   <td className="tabular-nums">{formatDeviceId(d.publicId)}</td>
                   <td>{d.localIp}</td>
                   <td>{d.online ? <Badge tone="ok" dot>Online</Badge> : <span className="text-dim">Seen {timeAgo(d.lastSeenAt)}</span>}</td>
-                  <td><span className="flex justify-end">{d.online && <Link href={`/connect/${d.id}`} target="_blank" className={buttonClass("primary", "sm")}>{d.activeSessions.length ? <><Eye size={14} />View</> : <><ArrowLeftRight size={14} />Connect</>}</Link>}</span></td>
+                  <td><span className="flex justify-end gap-2"><Button size="sm" onClick={() => setSharing(d)}>Grant Access</Button>{d.online && <Link href={`/connect/${d.id}`} target="_blank" className={buttonClass("primary", "sm")}>{d.activeSessions.length ? <><Eye size={14} />View</> : <><ArrowLeftRight size={14} />Connect</>}</Link>}</span></td>
                 </tr>
               ))}
             </Table>
           )}
         </div>
       </Card>
+      {sharing && <GrantAccess device={sharing} onClose={() => setSharing(null)} />}
       {link && <Modal title={`Reset link for ${link.username}`} onClose={() => setLink(null)}><p className="mb-3 text-dim">It works once, for one hour, and isn&apos;t shown again.</p><code data-testid="reset-link" className="block rounded-md bg-page p-3 font-mono text-xs break-all select-all">{link.url}</code><Button variant="primary" className="mt-4 w-full" onClick={() => navigator.clipboard.writeText(link.url).then(() => toast("Link copied."), () => toast("Couldn't copy. Select the link instead.", "bad"))}>Copy link</Button></Modal>}</>
   );
 }
