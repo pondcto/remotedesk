@@ -30,7 +30,10 @@ internal sealed unsafe class Pointer
     public string? Update()
     {
         var info = new Native.CursorInfo { Size = sizeof(Native.CursorInfo) };
-        if (!Native.GetCursorInfo(ref info) || info.Cursor == 0) return null;
+        if (!Native.GetCursorInfo(ref info)) return null;
+        // There is none while a program hides it, and never on a computer without a mouse. The viewer still needs one to aim with, so
+        // the last one stays, or an ordinary arrow. The picture doesn't show it.
+        if (info.Cursor == 0) (info.Cursor, info.Flags) = (now.Cursor, 0);
         var changed = info.Cursor != now.Cursor;
         now = info;
         if (changed) shape = Measure(info.Cursor);
