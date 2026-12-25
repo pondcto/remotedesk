@@ -324,8 +324,8 @@ async function start(): Promise<void> {
   function publish(): void {
     const now = state();
     for (const w of BrowserWindow.getAllWindows()) if (w !== engine) w.webContents.send("ui:state", now);
-    tray.setToolTip(now.sessions.length ? `RemoteMorrow: ${now.sessions.map((s) => s.by).join(", ")} connected` : `RemoteMorrow Host: ${!now.paired ? "not paired" : now.paused ? "paused" : now.online ? "online" : "offline"}`);
-    tray.setContextMenu(Menu.buildFromTemplate([
+    tray?.setToolTip(now.sessions.length ? `RemoteMorrow: ${now.sessions.map((s) => s.by).join(", ")} connected` : `RemoteMorrow Host: ${!now.paired ? "not paired" : now.paused ? "paused" : now.online ? "online" : "offline"}`);
+    tray?.setContextMenu(Menu.buildFromTemplate([
       { label: "Open RemoteMorrow Host", click: showMain },
       ...(now.sessions.length ? [{ label: "Disconnect everyone", click: () => sessions.endAll("Ended at the computer") }] : []),
       { label: "Pause connections", type: "checkbox" as const, checked: now.paused, enabled: !!now.paired, click: () => void act({ type: "pause", on: !now.paused }) },
@@ -383,21 +383,21 @@ async function start(): Promise<void> {
     icon.on("click", showMain);
     return icon;
   };
-  let tray = createTray();
+  let tray: Tray | null = null;
   // The taskbar appears only after signing in, and doesn't tell system processes about it.
   onDesktop = (name) => {
     console.error("Desktop now showing:", name);
     sessions.secureDesktop(name !== "Default" || TEST_SECURE);
     if (name !== "Default") return;
     setTimeout(() => {
-      tray.destroy();
-      tray = createTray();
+      tray?.destroy();
+      tray = null;
       publish();
     }, 4000);
   };
   app.on("second-instance", showMain);
   app.on("activate", showMain);
-  app.on("window-all-closed", () => {}); // Stay in the tray.
+  app.on("window-all-closed", () => {});
   app.on("before-quit", (event) => {
     if (quitting) return;
     quitting = true;

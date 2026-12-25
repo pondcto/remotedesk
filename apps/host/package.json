@@ -1,7 +1,7 @@
 {
   "name": "@remotemorrow/host",
   "productName": "RemoteMorrow Host",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "private": true,
   "description": "RemoteMorrow host app for computers you want to reach remotely",
   "author": "RemoteMorrow",
