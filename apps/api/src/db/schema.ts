@@ -108,7 +108,7 @@ export const remoteSessions = pgTable("remote_sessions", {
   deviceName: text("device_name").notNull(),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
   actorName: text("actor_name").notNull(),
-  kind: text("kind", { enum: ["owner", "shared", "guest"] }).notNull(),
+  kind: text("kind", { enum: ["owner", "admin", "shared", "guest"] }).notNull(),
   ip: text("ip").notNull(),
   status: text("status", { enum: ["pending", "active", "denied", "ended"] }).notNull().default("pending"),
   endReason: text("end_reason"),

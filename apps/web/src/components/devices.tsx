@@ -38,7 +38,7 @@ export function DeviceCard({ device, onManage }: { device: Device; onManage: (d:
     <article className="flex flex-col rounded-xl border border-line bg-panel p-4">
       <header className="flex items-start gap-3">
         <OsIcon os={device.os} className="mt-1 size-5.5 shrink-0" />
-        <div className="min-w-0 flex-1"><h2 className="truncate text-[15px] leading-tight font-semibold" title={device.name}>{device.name}</h2><p className="truncate text-xs text-dim">({device.osVersion}){device.relation === "shared" && ` shared by ${device.ownerName}`}</p></div>
+        <div className="min-w-0 flex-1"><h2 className="truncate text-[15px] leading-tight font-semibold" title={device.name}>{device.name}</h2><p className="truncate text-xs text-dim">({device.osVersion}){device.relation !== "owner" && ` ${device.relation === "admin" ? "owned" : "shared"} by ${device.ownerName}`}</p></div>
         <Badge tone={device.online ? "ok" : "dim"} dot>{device.online ? "Online" : "Offline"}</Badge>
       </header>
       <div className={cx("mt-3", !device.online && "opacity-40 grayscale")}><Wallpaper os={device.os} /></div>

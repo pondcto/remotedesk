@@ -77,7 +77,7 @@ export async function decide(
   const permissions = intersectPermissions(request.allowed, request.wanted);
   if (deps.paused()) return { ok: false, reason: "paused", message: "Connections are paused on this computer.", retry: false };
 
-  if (request.requester.kind === "owner") return { ok: true, permissions, how: "Owner" };
+  if (request.requester.kind === "owner" || request.requester.kind === "admin") return { ok: true, permissions, how: "Owner" };
 
   const policy = deps.policy();
   if (policy.autoApprove) return { ok: true, permissions, how: "Approved at the computer" };

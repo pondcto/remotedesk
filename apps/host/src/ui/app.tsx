@@ -172,7 +172,7 @@ function Prompt({ state, id }: { state: UiState; id: string }) {
   const { requester } = prompt;
   const current = allowed ?? prompt.permissions;
   const offered = (Object.keys(prompt.permissions) as (keyof Permissions)[]).filter((k) => prompt.permissions[k]);
-  const who = { owner: "Signed in to the account that owns this computer", shared: "Has shared access to this computer", guest: "Used an access code, without an account" }[requester.kind];
+  const who = { owner: "Signed in to the account that owns this computer", admin: "Administrator", shared: "Has shared access to this computer", guest: "Used an access code, without an account" }[requester.kind];
   // The window can appear under a click meant for something else, so it waits a moment before accepting one.
   const settled = now - opened > 800;
   const answer = (allow: boolean) => act({ type: "answer", sessionId: id, allow, permissions: current });

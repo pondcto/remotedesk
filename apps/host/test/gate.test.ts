@@ -4,6 +4,7 @@ import { DEFAULT_POLICY, FULL_PERMISSIONS, VIEW_ONLY, type Permissions, type Pol
 import { decide, hashPin, Lockout, validPin, type Approval, type Failures } from "../src/gate.ts";
 
 const owner: Requester = { name: "D", username: "david", kind: "owner", ip: "1.1.1.1" };
+const admin: Requester = { name: "A", username: "alice", kind: "admin", ip: "1.1.1.1" };
 const shared: Requester = { name: "S", username: "sam", kind: "shared", ip: "1.1.1.1" };
 const guest: Requester = { name: "G", username: null, kind: "guest", ip: "1.1.1.1" };
 const PIN = "482915";
@@ -95,6 +96,16 @@ test("the owner gets in without a PIN or prompt", async () => {
 
 test("the owner is still blocked when paused", async () => {
   assert.equal((await rig({ paused: true }).go(undefined, owner)).ok, false);
+});
+
+test("an admin gets in without a PIN or prompt", async () => {
+  const r = rig({ pinHash: null });
+  assert.deepEqual(await r.go(undefined, admin), { ok: true, permissions: FULL_PERMISSIONS, how: "Owner" });
+  assert.deepEqual(r.calls, []);
+});
+
+test("an admin is still blocked when paused", async () => {
+  assert.equal((await rig({ paused: true }).go(undefined, admin)).ok, false);
 });
 
 test("autoApprove grants access to non-owners without PIN or prompt", async () => {

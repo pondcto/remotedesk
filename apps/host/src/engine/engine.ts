@@ -11,9 +11,9 @@ const FILE_BUFFER_HIGH = 4 * 1024 * 1024;
 const FILE_BUFFER_LOW = 1024 * 1024;
 /** With the hint "motion" the picture may get a little softer while a lot changes. With "text" it stays sharp and comes less often. */
 const QUALITY = {
-  auto: { fps: 60, bitrate: 30_000_000, hint: "motion", degrade: "balanced" },
+  auto: { fps: 60, bitrate: 40_000_000, hint: "text", degrade: "maintain-resolution" },
   sharp: { fps: 30, bitrate: 40_000_000, hint: "text", degrade: "maintain-resolution" },
-  smooth: { fps: 60, bitrate: 12_000_000, hint: "motion", degrade: "maintain-framerate" },
+  smooth: { fps: 60, bitrate: 20_000_000, hint: "motion", degrade: "maintain-framerate" },
 } as const;
 /** What passes through the relay is paid for by whoever runs it. */
 const RELAY_BITRATE = 15_000_000;

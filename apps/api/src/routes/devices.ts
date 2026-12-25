@@ -22,7 +22,7 @@ export function deviceRoutes(app: FastifyInstance, ctx: Ctx): void {
   const publicDevice = ({ device: d, relation, permissions, ownerName }: DeviceAccess, groupNames: Map<string, string>) => ({
     id: d.id, publicId: d.publicId, name: d.name, tags: d.tags, hostname: d.hostname, os: d.os, osVersion: d.osVersion, clientVersion: d.clientVersion,
     localIp: d.localIp, unattended: d.unattended, lastSeenAt: d.lastSeenAt, createdAt: d.createdAt, relation, permissions, ownerName,
-    ...(relation === "owner"
+    ...(relation === "owner" || relation === "admin"
       ? { publicIp: d.publicIp, groupId: d.groupId, group: (d.groupId && groupNames.get(d.groupId)) || null }
       : { publicIp: null, groupId: null, group: null }),
     ...hub.presence(d.id),

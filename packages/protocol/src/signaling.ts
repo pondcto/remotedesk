@@ -40,7 +40,7 @@ export const Requester = z.object({
   name: z.string(),
   /** Null for a guest with an access code, who has no account. */
   username: z.string().nullable(),
-  kind: z.enum(["owner", "shared", "guest"]),
+  kind: z.enum(["owner", "admin", "shared", "guest"]),
   ip: z.string(),
 });
 export type Requester = z.infer<typeof Requester>;

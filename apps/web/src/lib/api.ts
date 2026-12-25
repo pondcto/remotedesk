@@ -64,7 +64,7 @@ export function useQuery<T>(path: string | null) {
 export interface User { id: string; name: string; username: string; role: "user" | "admin"; twoFactor: boolean; createdAt: string }
 export interface Device extends DevicePresence {
   id: string; publicId: string; name: string; tags: string[]; hostname: string; os: OS; osVersion: string; clientVersion: string; localIp: string; publicIp: string | null;
-  unattended: boolean; lastSeenAt: string | null; createdAt: string; relation: "owner" | "shared"; permissions: Permissions; ownerName: string; groupId: string | null; group: string | null;
+  unattended: boolean; lastSeenAt: string | null; createdAt: string; relation: "owner" | "admin" | "shared"; permissions: Permissions; ownerName: string; groupId: string | null; group: string | null;
 }
 export interface Group { id: string; name: string; devices: number }
 export interface Share { id: string; username: string; name: string; permissions: Permissions; deviceId: string; deviceName: string; createdAt: string }
