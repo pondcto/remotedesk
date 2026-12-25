@@ -44,7 +44,7 @@ export function DeviceCard({ device, onManage }: { device: Device; onManage: (d:
       <div className={cx("mt-3", !device.online && "opacity-40 grayscale")}><Wallpaper os={device.os} /></div>
       <p className="mt-3 flex items-center gap-2 truncate text-slate-300"><Dot tone={status.tone} />{status.text}</p>
       <footer className="mt-3 flex items-center gap-2 border-t border-line pt-3">
-        {device.online ? <Link href={`/connect/${device.id}`} className={cx(buttonClass("primary"), "flex-1")}>{busy ? <Eye size={16} /> : <ArrowLeftRight size={16} />}{busy ? "View / Join" : "Connect (Remote Control)"}</Link> : <Button className="flex-1" disabled>Offline</Button>}
+        {device.online ? <Link href={`/connect/${device.id}`} target="_blank" className={cx(buttonClass("primary"), "flex-1")}>{busy ? <Eye size={16} /> : <ArrowLeftRight size={16} />}{busy ? "View / Join" : "Connect (Remote Control)"}</Link> : <Button className="flex-1" disabled>Offline</Button>}
         <button type="button" aria-label={`Options for ${device.name}`} className="grid size-9 place-items-center rounded-md text-lg leading-none text-dim hover:bg-panel-2 hover:text-ink" onClick={() => onManage(device)}>&middot;&middot;&middot;</button>
       </footer>
     </article>
