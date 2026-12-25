@@ -22,7 +22,8 @@
     "release:host": "npm run build:service && npm run dist -w @remotemorrow/host && node e2e/packaged.mjs",
     "test:split": "node e2e/split.mjs",
     "test:service": "node e2e/service.mjs",
-    "test:capture": "node e2e/capture.mjs"
+    "test:capture": "node e2e/capture.mjs",
+    "test:latency": "node e2e/latency.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.0",

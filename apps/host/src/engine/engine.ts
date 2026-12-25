@@ -3,16 +3,25 @@ import {
 } from "@remotemorrow/protocol";
 import type { Pixels } from "../native/direct-screen.ts";
 import type { FromEngine, MediaSource, ToEngine } from "./messages.ts";
+import { tuneOffer } from "./offer.ts";
 
 declare const bridge: { send(message: FromEngine): void; onMessage(handler: (message: ToEngine) => void): void; testPattern: boolean };
 
 const FILE_BUFFER_HIGH = 4 * 1024 * 1024;
 const FILE_BUFFER_LOW = 1024 * 1024;
+/** With the hint "motion" the picture may get a little softer while a lot changes. With "text" it stays sharp and comes less often. */
 const QUALITY = {
-  auto: { fps: 60, bitrate: 15_000_000, hint: "detail", degrade: "balanced" },
-  sharp: { fps: 30, bitrate: 25_000_000, hint: "text", degrade: "maintain-resolution" },
+  auto: { fps: 60, bitrate: 30_000_000, hint: "motion", degrade: "balanced" },
+  sharp: { fps: 30, bitrate: 40_000_000, hint: "text", degrade: "maintain-resolution" },
   smooth: { fps: 60, bitrate: 12_000_000, hint: "motion", degrade: "maintain-framerate" },
 } as const;
+/** What passes through the relay is paid for by whoever runs it. */
+const RELAY_BITRATE = 15_000_000;
+
+/** Whether this computer has a chip that encodes H.264. That is quicker than any program, and leaves the processor alone. */
+const chip: Promise<boolean> = navigator.mediaCapabilities.encodingInfo({
+  type: "webrtc", video: { contentType: "video/H264;level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42001f", width: 1920, height: 1080, bitrate: 15_000_000, framerate: 60 },
+}).then((i) => i.supported && i.powerEfficient, () => false);
 
 /** One viewer's connection. It carries messages but never judges them; the main process does that. */
 class Peer {
@@ -28,8 +37,8 @@ class Peer {
   #files: ArrayBuffer[] = [];
   #ice: (RTCIceCandidateInit | null)[] = [];
   #timer: number;
-  #watch: number;
-  #pictures = { pushed: false, frames: -1, slow: 0 };
+  #bitrate = 0;
+  #relayed = false;
   #mediaTurn: Promise<void> = Promise.resolve();
   #closed = false;
   #silent = false;
@@ -48,12 +57,14 @@ class Peer {
     pc.onicecandidate = ({ candidate }) => this.#signal({ kind: "ice", candidate: candidate ? (candidate.toJSON() as { candidate: string }) : null });
     pc.onconnectionstatechange = () => {
       const state = pc.connectionState;
-      if (state === "connected") bridge.send({ type: "state", sessionId: id, state: "connected" });
+      if (state === "connected") {
+        bridge.send({ type: "state", sessionId: id, state: "connected" });
+        void this.#checkTransport();
+      }
       if (state === "disconnected") bridge.send({ type: "state", sessionId: id, state: "interrupted" });
       if (state === "failed") bridge.send({ type: "state", sessionId: id, state: "failed" });
     };
-    this.#timer = window.setInterval(() => void this.#reportBytes(), 5000);
-    this.#watch = window.setInterval(() => void this.#watchPictures(), 1500);
+    this.#timer = window.setInterval(() => void this.#checkTransport(), 5000);
     void commitment(id, fingerprint, this.#nonce).then((commit) => this.#signal({ kind: "commit", commit }));
   }
 
@@ -87,7 +98,7 @@ class Peer {
       case "offer": {
         // An offer from any certificate but the one behind the security code is somebody else.
         if (!this.#peerFingerprint || !sdpMatchesFingerprint(signal.sdp, this.#peerFingerprint)) throw new Error("The viewer's identity didn't match its security code");
-        await pc.setRemoteDescription({ type: "offer", sdp: signal.sdp });
+        await pc.setRemoteDescription({ type: "offer", sdp: tuneOffer(signal.sdp, await chip) });
         // Send directions are agreed now, with no tracks attached. Media starts only once access is granted.
         for (const t of pc.getTransceivers()) t.direction = "sendonly";
         await pc.setLocalDescription();
@@ -127,8 +138,7 @@ class Peer {
     const q = QUALITY[quality];
     const sender = (kind: "video" | "audio") => this.#pc.getTransceivers().find((t) => t.receiver.track.kind === kind)?.sender;
     const old = this.#video;
-    this.#pictures = { pushed: !!source?.pushed, frames: -1, slow: 0 };
-    this.#video = source && !this.#closed ? (source.pushed ? this.#pushed.stream(source) : await capture(source, q.fps)) : null;
+    this.#video = source && !this.#closed ? (source.pushed ? this.#pushed.stream() : await capture(source, q.fps)) : null;
     const track = this.#video?.getVideoTracks()[0] ?? null;
     if (track) {
       track.contentHint = q.hint;
@@ -143,7 +153,11 @@ class Peer {
     if (video && track) {
       const params = video.getParameters();
       params.degradationPreference = q.degrade;
-      for (const e of params.encodings) Object.assign(e, { maxBitrate: q.bitrate, maxFramerate: q.fps, priority: "high", networkPriority: "high" });
+      for (const e of params.encodings) {
+        Object.assign(e, { maxBitrate: this.#limit(q.bitrate), maxFramerate: q.fps, priority: "high", networkPriority: "high" });
+        // Pushed pictures come at the right pace already. A limit here would drop a change that follows a repeated picture closely.
+        if (source?.pushed) delete e.maxFramerate;
+      }
       await video.setParameters(params);
     }
     if (audio !== !!this.#audio) {
@@ -168,29 +182,30 @@ class Peer {
     for (const stream of [this.#video, this.#audio]) stream?.getTracks().forEach((t) => t.stop());
   }
 
-  /** Says so when hardly anything comes in, after 3 seconds and then every 15. */
-  async #watchPictures(): Promise<void> {
-    const p = this.#pictures;
-    if (this.#closed || p.pushed || !this.#video) return;
-    for (const s of (await this.#pc.getStats()).values()) {
-      if (s.type !== "media-source" || s.kind !== "video" || typeof s.frames !== "number") continue;
-      const few = p.frames >= 0 && s.frames - p.frames <= 4;
-      p.frames = s.frames;
-      p.slow = few ? p.slow + 1 : 0;
-      if (p.slow % 10 === 2) bridge.send({ type: "media-slow", sessionId: this.#id });
-    }
+  #limit(bitrate: number): number {
+    this.#bitrate = bitrate;
+    return this.#relayed ? Math.min(bitrate, RELAY_BITRATE) : bitrate;
   }
-  async #reportBytes(): Promise<void> {
+  async #checkTransport(): Promise<void> {
     if (this.#closed) return;
-    for (const s of (await this.#pc.getStats()).values()) {
-      if (s.type === "transport") bridge.send({ type: "bytes", sessionId: this.#id, bytes: (s.bytesSent ?? 0) + (s.bytesReceived ?? 0) });
+    const stats = await this.#pc.getStats();
+    for (const s of stats.values()) {
+      if (s.type !== "transport") continue;
+      bridge.send({ type: "bytes", sessionId: this.#id, bytes: (s.bytesSent ?? 0) + (s.bytesReceived ?? 0) });
+      const pair = stats.get(s.selectedCandidatePairId);
+      const relayed = [pair?.localCandidateId, pair?.remoteCandidateId].some((id) => stats.get(id)?.candidateType === "relay");
+      if (!pair || relayed === this.#relayed) continue;
+      this.#relayed = relayed;
+      const video = this.#pc.getTransceivers().find((t) => t.receiver.track.kind === "video")?.sender, params = video?.getParameters();
+      if (!params?.encodings.length || !this.#bitrate) continue;
+      for (const e of params.encodings) e.maxBitrate = this.#limit(this.#bitrate);
+      await video!.setParameters(params);
     }
   }
 
   close(): void {
     this.#closed = true;
     clearInterval(this.#timer);
-    clearInterval(this.#watch);
     this.#pushed.stop();
     this.#stopMedia();
     // Give a final message, such as the reason for ending, time to leave.
@@ -198,39 +213,76 @@ class Peer {
   }
 }
 
-/** A video track painted from pixels sent by the main process. */
-class PushedScreen {
-  #canvas = document.createElement("canvas");
-  #context = this.#canvas.getContext("2d", { alpha: false, desynchronized: true })!;
-  #track: CanvasCaptureMediaStreamTrack | null = null;
-  #timer = 0;
+/** Chromium's way to make a video track out of single pictures. TypeScript doesn't know it. */
+declare class MediaStreamTrackGenerator extends MediaStreamTrack {
+  constructor(options: { kind: "video" });
+  readonly writable: WritableStream<VideoFrame>;
+}
 
-  #resize(width: number, height: number): void {
-    if (this.#canvas.width === width && this.#canvas.height === height) return;
-    this.#canvas.width = width;
-    this.#canvas.height = height;
+/** A video track made of pixels sent by the main process, handed to the encoder without a detour through a canvas. */
+class PushedScreen {
+  #picture = new Uint8Array(0);
+  #width = 0;
+  #height = 0;
+  #track: MediaStreamTrackGenerator | null = null;
+  #writer: WritableStreamDefaultWriter<VideoFrame> | null = null;
+  #busy = false;
+  #waiting = false;
+  #timer = 0;
+  #repeats = 0;
+
+  stream(): MediaStream {
+    this.#track = new MediaStreamTrackGenerator({ kind: "video" });
+    this.#writer = this.#track.writable.getWriter();
+    this.#busy = this.#waiting = false;
+    this.#changed();
+    return new MediaStream([this.#track]);
   }
-  stream({ width, height }: MediaSource): MediaStream {
-    this.#resize(width, height);
-    const stream = this.#canvas.captureStream(0);
-    this.#track = stream.getVideoTracks()[0] as CanvasCaptureMediaStreamTrack;
-    // These screens can stand still for minutes. Repeating the picture lets a viewer who lost a packet catch up.
-    clearInterval(this.#timer);
-    this.#timer = window.setInterval(() => {
-      if (this.#track?.readyState === "live") this.#track.requestFrame();
-      else this.stop();
-    }, 500);
-    return stream;
+  /** May run before `stream`: what arrived until then is shown when the track starts. */
+  draw({ width, height, y, rows, last, data }: Pixels): void {
+    if (this.#width !== width || this.#height !== height) {
+      this.#picture = new Uint8Array((width * height * 3) / 2);
+      [this.#width, this.#height] = [width, height];
+    }
+    const size = width * height, part = width * rows;
+    this.#picture.set(new Uint8Array(data, 0, part), width * y);
+    this.#picture.set(new Uint8Array(data, part, part / 4), size + (width * y) / 4);
+    this.#picture.set(new Uint8Array(data, (part * 5) / 4, part / 4), (size * 5) / 4 + (width * y) / 4);
+    if (last) this.#changed();
   }
-  /** May run before `stream`: what's painted then is already there when the track starts. */
-  draw({ width, height, y, data }: Pixels): void {
-    this.#resize(width, height);
-    this.#context.putImageData(new ImageData(new Uint8ClampedArray(data), width), 0, y);
-    this.#track?.requestFrame();
+  #changed(): void {
+    this.#repeats = 0;
+    this.#show();
+    this.#repeat();
+  }
+  /** A still picture is sent again, quickly at first: that sharpens what had to be sent in a hurry, and lets a viewer who lost a packet catch up. */
+  #repeat(): void {
+    clearTimeout(this.#timer);
+    this.#timer = window.setTimeout(() => {
+      this.#show();
+      this.#repeat();
+    }, this.#repeats++ < 8 ? 100 : 500);
+  }
+  /** While the last picture is still being taken in, only the newest one after it matters. */
+  #show(): void {
+    const writer = this.#writer;
+    if (!writer || !this.#width) return;
+    if (this.#track!.readyState !== "live") return this.stop();
+    if (this.#busy) return void (this.#waiting = true);
+    this.#busy = true;
+    const frame = new VideoFrame(this.#picture, { format: "I420", codedWidth: this.#width, codedHeight: this.#height, timestamp: performance.now() * 1000 });
+    writer.write(frame).catch(() => frame.close()).finally(() => {
+      if (this.#writer !== writer) return;
+      this.#busy = false;
+      if (this.#waiting) {
+        this.#waiting = false;
+        this.#show();
+      }
+    });
   }
   stop(): void {
-    clearInterval(this.#timer);
-    this.#track = null;
+    clearTimeout(this.#timer);
+    this.#track = this.#writer = null;
   }
 }
 

@@ -17,6 +17,8 @@ export class InputController {
   #bounds: () => Rect;
   #keys = new Set<string>();
   #buttons = new Map<MouseButton, Point>();
+  /** Where this session last put the pointer, and when. */
+  last: (Point & { at: number }) | null = null;
 
   constructor(driver: InputDriver, bounds: () => Rect) {
     this.#driver = driver;
@@ -25,7 +27,9 @@ export class InputController {
 
   #point(m: Point): Point {
     const b = this.#bounds();
-    return { x: b.x + Math.min(b.width - 1, Math.round(m.x * b.width)), y: b.y + Math.min(b.height - 1, Math.round(m.y * b.height)) };
+    const p = { x: b.x + Math.min(b.width - 1, Math.round(m.x * b.width)), y: b.y + Math.min(b.height - 1, Math.round(m.y * b.height)) };
+    this.last = { ...p, at: Date.now() };
+    return p;
   }
 
   handle(message: InputMessage): void {

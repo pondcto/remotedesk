@@ -43,11 +43,12 @@ export const SPLITS = {
   vercel: { NEXT_DIST_DIR: ".next-vercel", VERCEL: "1", API_URL: `http://127.0.0.1:${SPLIT_API_PORT}` },
 };
 
-export async function startRig() {
+/** `browserArgs`: extra switches for the viewer's browser. */
+export async function startRig({ browserArgs = [] } = {}) {
   // Like Vercel and Railway: website and API on different addresses. Needs its own build, see "test:split" in package.json.
   const split = SPLITS[process.env.E2E_SPLIT];
   const viaWebsite = !split?.NEXT_PUBLIC_API_URL;
-  const build = split?.NEXT_DIST_DIR ?? ".next";
+  const build = split?.NEXT_DIST_DIR ?? process.env.NEXT_DIST_DIR ?? ".next";
   if (!existsSync(join(root, "apps/web", build, "BUILD_ID"))) throw new Error("Build the website first: npm run build -w @remotemorrow/web");
   const dir = mkdtempSync(join(tmpdir(), "rm-e2e-"));
   const [apiPort, webPort] = [await freePort(), await freePort()];
@@ -92,10 +93,10 @@ export async function startRig() {
   const inputLog = join(dir, "input.jsonl");
   /** `service` runs it the way the Windows service does, apart from the system rights: helper programs, hidden until asked. */
   const service = process.env.E2E_SERVICE === "1";
-  const host = async ({ pattern = true } = {}) => {
+  const host = async ({ pattern = true, args = [] } = {}) => {
     const userData = join(dir, "host");
     const app = await _electron.launch({
-      executablePath: join(root, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : "electron"), args: [join(root, "apps/host"), ...(service ? ["--service=none"] : [])],
+      executablePath: join(root, "node_modules/electron/dist", process.platform === "win32" ? "electron.exe" : "electron"), args: [join(root, "apps/host"), ...(service ? ["--service=none"] : []), ...args],
       env: { ...process.env, RM_SERVER: `http://127.0.0.1:${apiPort}`, RM_USER_DATA: userData, RM_TEST_PATTERN: pattern ? "1" : "0", RM_TEST_SECURE: process.env.E2E_SECURE ?? "0", RM_TEST_INPUT: inputLog },
     });
     log.host ??= "";
@@ -109,7 +110,7 @@ export async function startRig() {
   };
   /** Host windows are told apart by their address, since their order isn't fixed. */
   const hostWindow = (app, hash) => until(`host window ${hash}`, () => app.windows().find((w) => w.url().includes(hash)));
-  const browser = await chromium.launch({ channel: process.env.E2E_BROWSER ?? (process.platform === "win32" ? "msedge" : "chrome"), args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] });
+  const browser = await chromium.launch({ channel: process.env.E2E_BROWSER ?? (process.platform === "win32" ? "msedge" : "chrome"), args: ["--disable-features=WebRtcHideLocalIpsWithMdns", ...browserArgs] });
 
   /** Only the browser is told to use nothing but the relay. The relay can then only reach the host's own relay address. */
   const relayOnly = (context) => relay && context.addInitScript(() => {
@@ -121,7 +122,7 @@ export async function startRig() {
   });
 
   return {
-    relay: !!relay, relayOnly, service, split: split && process.env.E2E_SPLIT, dir, web, publicApi: viaWebsite ? web : split.NEXT_PUBLIC_API_URL, api: `http://127.0.0.1:${apiPort}`, log, browser, host, hostWindow, pending: proxy.pending,
+    relay: !!relay, relayOnly, service, split: split && process.env.E2E_SPLIT, dir, inputLog, web, publicApi: viaWebsite ? web : split.NEXT_PUBLIC_API_URL, api: `http://127.0.0.1:${apiPort}`, log, browser, host, hostWindow, pending: proxy.pending,
     async restartApi() {
       const gone = new Promise((r) => api.once("exit", r));
       api.kill();
@@ -140,4 +141,28 @@ export async function startRig() {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     },
   };
+}
+
+/** Pairs a freshly started host with a new account, and connects to it from `page`. Resolves once the picture is there. */
+export async function openSession(rig, app, page, username) {
+  const PIN = "482915";
+  const ui = await rig.hostWindow(app, "#main");
+  await page.goto(rig.web);
+  const post = (path, body) => page.evaluate(([p, b]) => fetch(`/api${p}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) }).then((r) => r.json()), [path, body]);
+  await post("/auth/signup", { name: "Test", username, password: "correct horse battery" });
+  const { code } = await post("/pairing", {});
+  await ui.getByLabel("Provisioning code").fill(code);
+  await ui.getByRole("button", { name: "Pair computer" }).click();
+  await ui.getByText("Unattended access", { exact: true }).click();
+  await ui.getByLabel(/^PIN/).fill(PIN);
+  await ui.getByLabel("Repeat PIN").fill(PIN);
+  await ui.getByRole("button", { name: "Save PIN" }).click();
+  await page.goto(`${rig.web}/dashboard`);
+  await page.getByRole("link", { name: /Connect \(Remote Control\)/ }).click();
+  await until("ready", () => page.getByRole("button", { name: "Authorize & Connect" }).isEnabled());
+  await page.getByLabel("Enter Session Passcode").fill(PIN);
+  await page.getByRole("button", { name: "Authorize & Connect" }).click();
+  const video = page.getByTestId("remote-video");
+  await until("a picture", () => video.evaluate((v) => v.videoWidth > 0 && v.getVideoPlaybackQuality().totalVideoFrames > 5));
+  return video;
 }

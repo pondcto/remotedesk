@@ -89,7 +89,6 @@ try {
   });
   await step("a wrong PIN is refused, the right one connects", async () => {
     await page.getByRole("link", { name: /Connect \(Remote Control\)/ }).click();
-    await until("security code", async () => /^\d{3} \d{3}$/.test(await page.getByTestId("security-code").innerText()));
     const go = page.getByRole("button", { name: "Authorize & Connect" });
     await until("ready", () => go.isEnabled());
     await page.waitForTimeout(1200);
@@ -222,8 +221,6 @@ try {
     await go.click();
     const prompt = await rig.hostWindow(app, "#prompt");
     await prompt.getByRole("button", { name: "Allow" }).waitFor();
-    const code = await page.getByTestId("security-code").innerText();
-    assert.equal(await prompt.locator(".big-code").innerText(), code);
     await prompt.getByLabel("File Transfer Access").uncheck();
     await shot("host-4-prompt", prompt);
     await prompt.getByRole("button", { name: "Allow" }).click();

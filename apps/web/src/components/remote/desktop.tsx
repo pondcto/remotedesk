@@ -1,18 +1,29 @@
 "use client";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { message } from "@/lib/api";
 import type { Prefs } from "@/lib/prefs";
+import type { PointerShape } from "@remotemorrow/protocol";
 import type { RemoteSession } from "@/lib/remote/session";
 import { cx, useFeedback } from "../ui";
 import { useSession } from "./hooks";
 
 const BUTTONS = ["left", "middle", "right", "back", "forward"] as const;
 const MODIFIER = /^(Control|Shift|Alt|Meta)/;
+/** Mice report up to 1000 times a second. More often than this makes no visible difference. */
+const MOVE_EVERY = 4;
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
+
+function cssPointer(shape: PointerShape): string {
+  if ("css" in shape) return shape.css;
+  const canvas = Object.assign(document.createElement("canvas"), { width: shape.width, height: shape.height });
+  const pixels = Uint8ClampedArray.from(atob(shape.image), (c) => c.charCodeAt(0));
+  canvas.getContext("2d")!.putImageData(new ImageData(pixels, shape.width), 0, 0);
+  return `url(${canvas.toDataURL()}) ${shape.hotX} ${shape.hotY}, default`;
+}
 
 /** Shows the remote screen and turns everything done on it into input for the remote computer. */
 export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }: { session: RemoteSession; scale: Prefs["scale"]; captured: boolean; clipboardOn: boolean; muted: boolean; hidden: boolean }) {
-  const { granted, device, clipboard, reconnecting, stats, displays, displayId } = useSession(session);
+  const { granted, device, clipboard, reconnecting, stats, displays, displayId, pointer } = useSession(session);
   const { toast } = useFeedback();
   const video = useRef<HTMLVideoElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -24,6 +35,12 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }
     void video.current!.play().catch(() => {});
   }, [session]);
   useEffect(() => { if (active) surface.current?.focus(); }, [active]);
+  useEffect(() => {
+    if (!active) return;
+    void session.drawPointer(true);
+    return () => void session.drawPointer(false);
+  }, [active, session]);
+  const cursor = useMemo(() => (active && pointer ? cssPointer(pointer) : undefined), [active, pointer]);
 
   // ---- clipboard -----------------------------------------------------------------------------
 
@@ -72,8 +89,9 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }
     if (!active) return;
     const swapCommand = isMac() && device?.os !== "macos";
     const down = new Set<string>();
-    let next: { x: number; y: number } | null = null;
-    let frame = 0;
+    let next: { clientX: number; clientY: number } | null = null;
+    let sentAt = 0;
+    let turn: ReturnType<typeof setTimeout> | undefined;
     let settle: ReturnType<typeof setTimeout> | undefined;
 
     const locate = (e: { clientX: number; clientY: number }) => {
@@ -86,20 +104,22 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }
       return { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)), inside: x >= 0 && x <= 1 && y >= 0 && y <= 1 };
     };
     const flush = () => {
-      frame = 0;
-      if (!next) return;
-      const { x, y } = next;
+      turn = undefined;
+      const p = next && locate(next);
       next = null;
+      if (!p) return;
+      sentAt = performance.now();
+      const { x, y } = p;
       session.input({ t: "move", x, y }, "pointer");
       // Movement may be dropped on a poor link. Where the pointer comes to rest may not.
       clearTimeout(settle);
       settle = setTimeout(() => session.input({ t: "move", x, y }), 90);
     };
     const onMove = (e: PointerEvent) => {
-      const p = locate(e);
-      if (!p) return;
-      next = p;
-      frame ||= requestAnimationFrame(flush);
+      next = { clientX: e.clientX, clientY: e.clientY };
+      const wait = sentAt + MOVE_EVERY - performance.now();
+      if (wait <= 0) flush();
+      else turn ??= setTimeout(flush, wait);
     };
     const onButton = (isDown: boolean) => (e: PointerEvent) => {
       const p = locate(e), button = BUTTONS[e.button];
@@ -162,7 +182,9 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }
       });
     };
     const noMenu = (e: Event) => e.preventDefault();
-    el.addEventListener("pointermove", onMove);
+    // Browsers hold ordinary movement back until they draw the next picture. Where they offer it, this one comes at once.
+    const moves = "onpointerrawupdate" in window ? "pointerrawupdate" : "pointermove";
+    el.addEventListener(moves, onMove as EventListener);
     el.addEventListener("pointermove", onChange);
     el.addEventListener("pointerdown", onDown);
     el.addEventListener("pointerdown", onChange);
@@ -175,10 +197,10 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }
     el.addEventListener("blur", releaseAll);
     el.addEventListener("contextmenu", noMenu);
     return () => {
-      cancelAnimationFrame(frame);
+      clearTimeout(turn);
       clearTimeout(settle);
       releaseAll();
-      for (const [type, fn] of [["pointermove", onMove], ["pointermove", onChange], ["pointerdown", onDown], ["pointerdown", onChange], ["pointerup", onUp], ["pointerup", onChange], ["pointercancel", releaseAll], ["wheel", onWheel], ["keydown", onKeyDown], ["keyup", onKeyUp], ["blur", releaseAll], ["contextmenu", noMenu]] as [string, EventListener][]) el.removeEventListener(type, fn);
+      for (const [type, fn] of [[moves, onMove], ["pointermove", onChange], ["pointerdown", onDown], ["pointerdown", onChange], ["pointerup", onUp], ["pointerup", onChange], ["pointercancel", releaseAll], ["wheel", onWheel], ["keydown", onKeyDown], ["keyup", onKeyUp], ["blur", releaseAll], ["contextmenu", noMenu]] as [string, EventListener][]) el.removeEventListener(type, fn);
     };
   }, [active, session, device?.os, pushClipboard]);
 
@@ -186,7 +208,7 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden }
   return (
     <div className={cx("relative min-h-0 min-w-0 flex-1", hidden && "hidden")}>
       <div ref={surface} tabIndex={0} role="application" aria-label={`Screen of ${device?.name}. ${active ? "Keyboard and mouse go to the remote computer." : "View only."}`} data-testid="surface"
-        className={cx("h-full w-full touch-none rounded-md outline-none focus-visible:outline-1 focus-visible:outline-blue-500", scale === "actual" ? "overflow-auto" : "overflow-hidden", active && "cursor-crosshair")}>
+        className={cx("h-full w-full touch-none rounded-md outline-none focus-visible:outline-1 focus-visible:outline-blue-500", scale === "actual" ? "overflow-auto" : "overflow-hidden", active && "cursor-crosshair")} style={{ cursor }}>
         <video ref={video} autoPlay playsInline muted={muted} disablePictureInPicture data-testid="remote-video"
           className={cx("rounded-md", scale === "fit" ? "h-full w-full object-contain" : "max-w-none")} style={scale === "actual" && display ? { width: display.width / devicePixelRatio, height: display.height / devicePixelRatio } : undefined} />
       </div>

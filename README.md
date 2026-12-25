@@ -54,10 +54,13 @@ npm run test:split           # the same with website and API on different addres
 npm run test:split -- vercel # the same with the API on Railway's own domain instead of yours
 E2E_RELAY=1 npm run test:e2e     # the same with every connection forced through the built-in relay
 npm run test:capture         # real screen and sound capture on this computer; prints numbers, saves no picture
+npm run test:latency         # time from a key press to the changed picture in the browser, on this computer's real screen
 npm run build:service        # the C# service; the host tests include it once it's built
 E2E_SERVICE=1 npm run test:e2e   # the same flow with the host split up as under the service
 npm run test:service         # the installed service with real system rights; needs npm run dist -w @remotemorrow/host
 ```
+
+`test:capture` and `test:latency` show a small window for up to a minute. Run them one at a time, with little else going on, or the numbers mean nothing.
 
 The end-to-end test shares a test pattern and writes input to a file, so it's safe to run on a computer in use. `test:service` isn't: it asks for administrator rights, takes over the screen for a few seconds, and removes everything afterwards.
 

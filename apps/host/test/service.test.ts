@@ -6,6 +6,7 @@ import { after, before, test } from "node:test";
 import { build } from "esbuild";
 import { decodeChunk, encodeChunk, type HostMessage, type TerminalOutput } from "@remotemorrow/protocol";
 import { FrameReader, frame, jsonFrame } from "../src/frames.ts";
+import { DirectScreen, screenReader, type Pixels, type PointerNews } from "../src/native/direct-screen.ts";
 import { ServiceInput } from "../src/native/service-input.ts";
 import { WorkerTools } from "../src/worker-tools.ts";
 
@@ -98,6 +99,53 @@ test("the input helper types, and reports the desktop", { skip, timeout: 15_000 
   } finally {
     input.close(); // Its helper would keep a failed run going for ever.
   }
+});
+
+test("pictures and pointer news survive being cut anywhere", () => {
+  const header = (...n: number[]) => Buffer.from(Uint32Array.from(n).buffer);
+  const news = Buffer.from('{"x":3,"y":4,"css":"text"}');
+  const all = Buffer.concat([header(4, 6, 2, 2, 1), Buffer.from([...Array(12).keys()]), header(0, news.length, 0, 0, 0), news]);
+  const pictures: Pixels[] = [], pointer: PointerNews[] = [];
+  const read = screenReader({ pixels: (p) => pictures.push(p), pointer: (n) => pointer.push(n) });
+  for (const byte of all) read(Buffer.from([byte]));
+  read(all);
+  assert.equal(pictures.length, 2);
+  assert.deepEqual({ ...pictures[0], data: [...new Uint8Array(pictures[0]!.data)] }, { width: 4, height: 6, y: 2, rows: 2, last: true, data: [...Array(12).keys()] });
+  assert.deepEqual(pointer, [{ x: 3, y: 4, css: "text" }, { x: 3, y: 4, css: "text" }]);
+});
+
+test("the capture helper sends the whole screen first, and tells about the pointer", { skip, timeout: 20_000 }, async () => {
+  const koffi = (await import("koffi")).default;
+  const user32 = koffi.load("user32.dll");
+  user32.func("bool __stdcall SetProcessDpiAwarenessContext(intptr context)")(-4); // Physical pixels, as the helper uses.
+  const metric = user32.func("int __stdcall GetSystemMetrics(int index)");
+  const [width, height] = [metric(0), metric(1)] as [number, number];
+  const pictures: Omit<Pixels, "data">[] = [], news: PointerNews[] = [];
+  let failed = false;
+  const screen = new DirectScreen(exe, { x: 0, y: 0, width, height }, 60, {
+    pixels: ({ data, ...p }) => {
+      assert.equal(data.byteLength, (p.width * p.rows * 3) / 2);
+      pictures.push(p);
+    },
+    pointer: (n) => news.push(n), failed: () => (failed = true),
+  });
+  try {
+    await until("a picture", () => pictures.length);
+    assert.deepEqual(pictures[0], { width: width & ~1, height: height & ~1, y: 0, rows: height & ~1, last: true });
+    await until("the pointer", () => news.length);
+    assert.ok("css" in news[0]! || "image" in news[0]!, "its shape comes with the first news");
+    assert.equal(failed, false);
+  } finally {
+    screen.stop();
+  }
+});
+
+test("a capture helper that never works is given up", { timeout: 15_000 }, async () => {
+  let failed = 0;
+  new DirectScreen(process.execPath, { x: 0, y: 0, width: 10, height: 10 }, 60, { pixels() {}, pointer() {}, failed: () => failed++ });
+  await until("it to be given up", () => failed);
+  await new Promise((r) => setTimeout(r, 800));
+  assert.equal(failed, 1);
 });
 
 test("the supervisor restarts a crashed host app and closes it politely", { skip, timeout: 30_000 }, async () => {

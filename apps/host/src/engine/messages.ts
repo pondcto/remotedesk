@@ -1,7 +1,7 @@
 import type { ChannelName, IceServer, Signal } from "@remotemorrow/protocol";
 import type { Pixels } from "../native/direct-screen.ts";
 
-/** `pushed`: the picture arrives as "pixels" messages, as the system won't let the engine capture this screen. */
+/** `pushed`: the picture arrives as "pixels" messages, instead of the engine capturing the screen itself. */
 export interface MediaSource { id: string; width: number; height: number; pushed: boolean }
 
 /** Between the host's main process and the hidden window that runs WebRTC. */
@@ -20,7 +20,5 @@ export type FromEngine =
   | { type: "message"; sessionId: string; channel: ChannelName; data: string | ArrayBuffer }
   | { type: "state"; sessionId: string; state: "connected" | "interrupted" | "failed" }
   | { type: "media-ended"; sessionId: string }
-  /** The system hands over almost no pictures. Either nothing moves, or capturing doesn't work properly. */
-  | { type: "media-slow"; sessionId: string }
   | { type: "bytes"; sessionId: string; bytes: number }
   | { type: "error"; sessionId: string; message: string };

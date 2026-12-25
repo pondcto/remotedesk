@@ -91,26 +91,6 @@ export class WindowsInput implements InputDriver {
   }
 }
 
-
-// ---- monitors ----------------------------------------------------------------------------------
-
-const DISPLAY_DEVICE = koffi.struct("DISPLAY_DEVICEW", {
-  cb: "uint32", name: koffi.array("char16", 32, "String"), text: koffi.array("char16", 128, "String"), flags: "uint32",
-  id: koffi.array("char16", 128, "String"), key: koffi.array("char16", 128, "String"),
-});
-const EnumDisplayDevicesW = user32.func("bool __stdcall EnumDisplayDevicesW(const char16 *device, uint32 index, _Inout_ DISPLAY_DEVICEW *info, uint32 flags)");
-
-/** Whether any monitor is on. Windows keeps a desktop of the same size without one, but draws it differently. */
-export function monitorOn(): boolean {
-  const cb = koffi.sizeof(DISPLAY_DEVICE);
-  for (let i = 0; i < 32; i++) {
-    const adapter = { cb, name: "" };
-    if (!EnumDisplayDevicesW(null, i, adapter, 0)) return false;
-    if (EnumDisplayDevicesW(adapter.name, 0, { cb }, 0)) return true;
-  }
-  return false;
-}
-
 // ---- clipboard ---------------------------------------------------------------------------------
 
 const RegisterClipboardFormatW = user32.func("uint32 __stdcall RegisterClipboardFormatW(const char16 *name)");

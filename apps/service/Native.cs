@@ -221,6 +221,28 @@ internal static unsafe partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool DrawIconEx(nint context, int x, int y, nint icon, int width, int height, uint step, nint brush, uint flags);
 
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteDC(nint context);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BitmapSize { public int Type, Width, Height, Stride; public ushort Planes, BitCount; public nint Bits; }
+
+    [LibraryImport("gdi32.dll", EntryPoint = "GetObjectW")]
+    public static partial int GetObject(nint item, int size, void* info);
+
+    [LibraryImport("user32.dll", EntryPoint = "LoadCursorW")]
+    public static partial nint LoadCursor(nint module, nint name);
+
+    [LibraryImport("dxgi.dll")]
+    public static partial int CreateDXGIFactory1(in Guid type, out nint factory);
+
+    [LibraryImport("d3d11.dll")]
+    public static partial int D3D11CreateDevice(nint adapter, int driver, nint software, uint flags, nint levels, uint levelCount, uint sdk, out nint device, nint level, out nint context);
+
+    [LibraryImport("winmm.dll")]
+    public static partial uint timeBeginPeriod(uint milliseconds);
+
     [LibraryImport("sas.dll")]
     public static partial void SendSAS([MarshalAs(UnmanagedType.Bool)] bool asUser);
 

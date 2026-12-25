@@ -1,6 +1,6 @@
 import {
   CHANNELS, commitment, MessageJoiner, randomNonce, sdpMatchesFingerprint, securityCode, splitMessage,
-  type ChannelName, type ClipboardDirection, type ControllerMessage, type DenyReason, type DisplayInfo, type HostMessage, type InputMessage, type Permissions, type Policy,
+  type ChannelName, type ClipboardDirection, type ControllerMessage, type DenyReason, type DisplayInfo, type HostMessage, type InputMessage, type Permissions, type PointerShape, type Policy,
   type RpcMethod, type RpcParams, type RpcResults, type ServerToClient, type SessionDevice, type Signal, type TerminalMessage, type TerminalOutput,
 } from "@remotemorrow/protocol";
 import type { Socket } from "../socket";
@@ -32,6 +32,8 @@ export interface SessionState {
   /** The picture is one of Windows' protected screens right now. */
   secure: boolean;
   granted: Permissions | null;
+  /** What the remote pointer looks like, when it's up to us to draw it. */
+  pointer: PointerShape | null;
   displays: DisplayInfo[];
   displayId: string;
   clipboard: ClipboardDirection | "off";
@@ -44,7 +46,7 @@ export interface SessionState {
 
 const NO_STATS: LinkStats = { rttMs: null, lossPct: 0, mbps: 0, fps: 0, width: 0, height: 0, route: null, cipher: null, tls: null };
 const START: SessionState = {
-  phase: "requesting", code: null, device: null, allowed: null, policy: null, me: "", waitUntil: null, denied: null, endReason: null, comingBack: false, signInScreen: false, secure: false, granted: null, displays: [], displayId: "",
+  phase: "requesting", code: null, device: null, allowed: null, policy: null, me: "", waitUntil: null, denied: null, endReason: null, comingBack: false, signInScreen: false, secure: false, granted: null, pointer: null, displays: [], displayId: "",
   clipboard: "off", warnings: [], chat: [], log: [], stats: NO_STATS, reconnecting: false,
 };
 const RPC_TIMEOUT = 200_000;
@@ -286,6 +288,7 @@ export class RemoteSession {
         return m.t === "rpc.result" ? call?.resolve(m.result as never) : call?.reject(new Error(m.error));
       }
       case "displays": return this.#set({ displays: m.displays, displayId: m.displayId });
+      case "cursor": return this.#set({ pointer: m.shape });
       case "chat": return this.#set({ chat: [...this.state.chat, { id: ++this.#lineId, from: m.from, text: m.text, mine: false }] });
       case "clipboard": return this.onClipboard(m.text);
       case "secure":
@@ -331,6 +334,11 @@ export class RemoteSession {
     // On a congested link, stale pointer positions are worth less than the next one.
     if (channelName === "pointer" && channel.bufferedAmount > 4096) return;
     channel.send(JSON.stringify(message));
+  }
+  /** Asks the computer to leave its pointer out of the picture, as ours is there at once. */
+  async drawPointer(enabled: boolean): Promise<void> {
+    if (!enabled) this.#set({ pointer: null });
+    await this.call("pointer.local", { enabled }).catch(() => {}); // An older host app keeps it in the picture, which works too.
   }
   selectDisplay = async (id: string) => {
     await this.call("display.select", { id });

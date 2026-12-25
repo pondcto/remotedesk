@@ -50,6 +50,8 @@ export const Rpc = {
   "display.select": { params: z.object({ id: z.string().max(200) }), permission: null },
   "quality.set": { params: z.object({ mode: z.enum(["auto", "sharp", "smooth"]) }), permission: null },
   "audio.set": { params: z.object({ enabled: z.boolean() }), permission: "audio" },
+  /** The viewer draws the mouse pointer itself, so that it never lags behind the hand. */
+  "pointer.local": { params: z.object({ enabled: z.boolean() }), permission: "control" },
   "input.block": { params: z.object({ enabled: z.boolean() }), permission: "blockInput" },
   "recording.notify": { params: z.object({ active: z.boolean() }), permission: null },
   "stats.get": { params: none, permission: "system" },
@@ -76,6 +78,7 @@ export interface RpcResults {
   "display.select": null;
   "quality.set": null;
   "audio.set": null;
+  "pointer.local": null;
   "input.block": null;
   "recording.notify": null;
   "stats.get": SystemStats;
@@ -110,6 +113,8 @@ export const ControllerMessage = z.discriminatedUnion("t", [
 ]);
 export type ControllerMessage = z.infer<typeof ControllerMessage>;
 
+export type PointerShape = { css: string } | { image: string; width: number; height: number; hotX: number; hotY: number };
+
 export type DenyReason = "declined" | "timeout" | "bad_pin" | "locked_out" | "pin_required" | "paused" | "error";
 
 export type HostMessage =
@@ -133,6 +138,8 @@ export type HostMessage =
   | { t: "pong"; at: number }
   /** Something isn't working, though the session goes on. */
   | { t: "warning"; text: string }
+  /** What the pointer looks like now: a CSS name, or a picture as RGBA in base64. Null: it's in the picture. */
+  | { t: "cursor"; shape: PointerShape | null }
   /** Windows is showing an administrator prompt, or its lock or sign-in screen. */
   | { t: "secure"; on: boolean }
   /** `retry`: the computer expects to be back shortly, so waiting for it makes sense. */

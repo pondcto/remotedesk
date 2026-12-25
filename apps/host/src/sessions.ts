@@ -1,13 +1,13 @@
 import { clipboard, screen, systemPreferences } from "electron";
 import {
   ControllerMessage, formatDuration, InputMessage, MessageJoiner, Rpc, splitMessage, TerminalMessage, type AuditAction, type ClipboardDirection, type DisplayInfo,
-  type HostMessage, type HostToServer, type Permissions, type Policy, type Requester, type RpcMethod, type RpcParams, type ServerToHost,
+  type HostMessage, type HostToServer, type Permissions, type PointerShape, type Policy, type Requester, type RpcMethod, type RpcParams, type ServerToHost,
 } from "@remotemorrow/protocol";
 import type { FromEngine, ToEngine } from "./engine/messages.ts";
 import { describe, UserError } from "./files.ts";
 import { decide, type GateDeps } from "./gate.ts";
 import { InputController, type Rect } from "./native/input.ts";
-import type { Pixels, DirectScreen } from "./native/direct-screen.ts";
+import type { DirectScreen, PointerNews, ScreenEvents } from "./native/direct-screen.ts";
 import type { InputDriver } from "./native/types.ts";
 import { StatsSampler, systemAction } from "./system.ts";
 import type { ToolMethod, Tools, ToolsLink } from "./tools.ts";
@@ -36,9 +36,8 @@ export interface SessionDeps extends Omit<GateDeps, "ask"> {
   inputProblem: string | null;
   /** Present when running as a Windows service: Ctrl+Alt+Del works, and so do the lock and sign-in screens. */
   secureAttention: (() => void) | null;
-  /** Pictures from outside the engine: for protected screens, and while no monitor is on. Null where they can't be had. */
-  directScreen: ((area: Rect, fps: number, onPixels: (pixels: Pixels) => void) => DirectScreen) | null;
-  monitorOn(): boolean;
+  /** Pictures from outside the engine: sooner than its own, and also of protected screens. Null where they can't be had. */
+  directScreen: ((area: Rect, fps: number, on: ScreenEvents) => DirectScreen) | null;
   /** Files, terminal and programs, with the rights of whoever is signed in. */
   tools(link: ToolsLink): Tools;
   toEngine(message: ToEngine): void;
@@ -79,10 +78,11 @@ class Session {
   static #blocking = new Set<string>();
   /** An administrator prompt, or the lock or sign-in screen, is showing. */
   static secure = false;
-  #directScreen: DirectScreen | null = null;
-  /** The engine's own capture has been found not to keep up with this screen. */
-  #direct = false;
-  #probing = false;
+  #directScreen: { screen: DirectScreen; key: string } | null = null;
+  /** The helper for that doesn't work here, so the engine's own capture has to do. */
+  #directFailed = false;
+  /** The viewer draws the pointer itself. `shape` is what it looks like, if known. */
+  #pointer: { local: boolean; shape: PointerShape | null } = { local: false, shape: null };
 
   constructor(message: Extract<ServerToHost, { type: "session.incoming" }>, deps: SessionDeps, end: (reason: string) => void) {
     this.id = message.sessionId;
@@ -122,7 +122,10 @@ class Session {
     if (this.state !== "active" || !p) return;
     this.#lastActivity = Date.now();
     if (channel === "input" || channel === "pointer") {
-      if (p.control && typeof data === "string") this.#input.handle(InputMessage.parse(JSON.parse(data)));
+      if (!p.control || typeof data !== "string") return;
+      const message = InputMessage.parse(JSON.parse(data));
+      this.#input.handle(message);
+      if (message.t === "move" || message.t === "button") this.#showPointer(false);
     } else if (channel === "files") {
       if (p.files && typeof data !== "string") this.#tools.chunk(data);
     } else if (channel === "terminal") {
@@ -189,7 +192,6 @@ class Session {
     this.announce(decision.how);
     if (Session.secure) this.send({ t: "secure", on: true });
     this.#applyMedia();
-    if (!this.#deps.monitorOn()) this.mediaSlow(); // Most likely needed then, so don't wait for it to show.
     this.#deps.changed();
   }
 
@@ -217,42 +219,49 @@ class Session {
     return this.#displays.map(({ bounds: _, sourceId: __, ...d }) => d);
   }
   #applyMedia(): void {
-    const d = this.#display;
-    this.#directScreen?.stop();
-    this.#directScreen = null;
-    const pushed = (Session.secure || this.#direct) && !!this.#deps.directScreen;
-    if (d && pushed) this.#directScreen = this.#deps.directScreen!(d.bounds, Session.secure ? 15 : 30, (pixels) => this.#deps.toEngine({ type: "pixels", sessionId: this.id, pixels }));
+    const d = this.#display, fps = this.#media.quality === "sharp" ? 30 : 60;
+    const pushed = !!d && !!this.#deps.directScreen && (Session.secure || !this.#directFailed);
+    const key = pushed ? JSON.stringify([d.bounds, fps]) : null;
+    if (this.#directScreen?.key !== key) {
+      this.#directScreen?.screen.stop();
+      this.#pointer.shape = null;
+      this.#directScreen = key === null ? null : { key, screen: this.#deps.directScreen!(d!.bounds, fps, {
+        pixels: (pixels) => this.#deps.toEngine({ type: "pixels", sessionId: this.id, pixels }),
+        pointer: (news) => this.#pointerMoved(news),
+        failed: () => {
+          console.error("Direct capture doesn't work here. Using the engine's own.");
+          this.#directFailed = true;
+          this.#directScreen = null; // On a protected screen there's no other way, so this starts it afresh.
+          this.#applyMedia();
+        },
+      }) };
+      this.#showPointer(!this.#pointer.local);
+      this.#sendPointer();
+    }
     this.#deps.toEngine({ type: "media", sessionId: this.id, source: d && { id: d.sourceId, width: Math.round(d.bounds.width), height: Math.round(d.bounds.height), pushed }, ...this.#media });
   }
-  /** Windows may cut the capture off when it switches desktops, for example to an administrator prompt. */
+  /** Windows may cut the engine's capture off when it switches desktops, for example to an administrator prompt. */
   desktopChanged(): void {
     if (this.state !== "active") return;
     this.send({ t: "secure", on: Session.secure });
     this.#applyMedia();
   }
-  /** Finds out whether the screen is really still, by looking at it another way, and switches to that way if it isn't. */
-  mediaSlow(): void {
-    const area = this.#display?.bounds;
-    if (this.state !== "active" || !area || !this.#deps.directScreen || this.#direct || this.#probing || Session.secure) return;
-    this.#probing = true;
-    let pictures = 0;
-    const probe = this.#deps.directScreen(area, 15, () => pictures++);
-    setTimeout(() => {
-      probe.stop();
-      this.#probing = false;
-      if (pictures < 6 || this.state !== "active" || Session.secure) return;
-      console.error("Switching to direct capture: the screen moves, but the system's capture hardly shows it.");
-      this.#direct = true;
-      this.#applyMedia();
-    }, 1500);
+
+  #showPointer(inPicture: boolean): void {
+    this.#directScreen?.screen.drawPointer(inPicture || !this.#pointer.local);
   }
-  /** Gives the engine's capture, which is smoother, another chance. */
-  monitorsChanged(): void {
-    if (this.state !== "active") return;
-    const was = this.#direct;
-    this.#direct = false;
-    if (was) this.#applyMedia();
-    if (!this.#deps.monitorOn()) this.mediaSlow();
+  #sendPointer(): void {
+    if (this.#pointer.local) this.send({ t: "cursor", shape: this.#pointer.shape });
+  }
+  #pointerMoved(news: PointerNews): void {
+    if ("css" in news || "image" in news) {
+      const { x: _, y: __, ...shape } = news;
+      this.#pointer.shape = shape;
+      this.#sendPointer();
+    }
+    // Someone at the computer, or a program, moved it. The viewer should see that, until moving it again.
+    const last = this.#input.last, b = this.#display?.bounds;
+    if (b && (!last || (Date.now() - last.at > 300 && Math.hypot(b.x + news.x - last.x, b.y + news.y - last.y) > 2))) this.#showPointer(true);
   }
   mediaEnded(): void {
     if (this.state === "active") setTimeout(() => this.state === "active" && this.#applyMedia(), 500);
@@ -300,6 +309,11 @@ class Session {
         if (process.platform !== "win32") throw new UserError("Remote sound is only available from Windows computers.");
         this.#media.audio = p("audio.set").enabled;
         this.#applyMedia();
+        return null;
+      case "pointer.local":
+        this.#pointer.local = p("pointer.local").enabled;
+        this.#showPointer(!this.#pointer.local);
+        this.#sendPointer();
         return null;
       case "input.block": {
         const { enabled } = p("input.block");
@@ -403,7 +417,7 @@ class Session {
     if (this.state === "deciding") this.#deps.cancelAsk(this.id);
     const wasActive = this.state === "active";
     this.state = "ended";
-    this.#directScreen?.stop();
+    this.#directScreen?.screen.stop();
     if (this.#lost) clearTimeout(this.#lost);
     this.#input.release();
     this.#blockInput(false);
@@ -462,11 +476,7 @@ export class Sessions {
     this.#clipboardText = text;
     for (const s of this.#sessions.values()) s.shareClipboard(text);
   }
-  #monitorOn = true;
   #checkIdle(): void {
-    const on = !this.#sessions.size || this.#deps.monitorOn();
-    if (on !== this.#monitorOn) this.#sessions.forEach((s) => s.monitorsChanged());
-    this.#monitorOn = on;
     const policy = this.#deps.policy();
     if (!policy.inactivityTimeout) return;
     const limit = policy.inactivityMinutes * 60_000;
@@ -507,7 +517,6 @@ export class Sessions {
       case "bytes": return void (session.bytes = m.bytes);
       case "state": return session.connection(m.state);
       case "media-ended": return session.mediaEnded();
-      case "media-slow": return session.mediaSlow();
       case "message": return void session.receive(m.channel, m.data).catch((err: Error) => {
         console.error(`Session ${m.sessionId} stopped by a ${m.channel} message:`, err);
         const invalid = err.name === "ZodError" || err instanceof SyntaxError;

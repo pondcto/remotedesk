@@ -37,9 +37,21 @@ const TEST_PATTERN = dev && process.env.RM_TEST_PATTERN === "1";
 const TEST_INPUT = dev ? process.env.RM_TEST_INPUT : undefined;
 /** Takes the route meant for protected screens all the time, which tests it without needing one. */
 const TEST_SECURE = dev && process.env.RM_TEST_SECURE === "1";
-// Chromium's sandbox for its sound process doesn't start with system rights. That process handles only this computer's own
-// sound: nothing a viewer sends ever reaches it.
-if (SERVICE) app.commandLine.appendSwitch("disable-features", "AudioServiceSandbox");
+app.commandLine.appendSwitch("disable-features", [
+  // Otherwise the engine hides its address in the local network behind a name that many networks don't pass on. Two computers in
+  // one building would then talk through the internet. Only someone who may ask to connect here learns it.
+  "WebRtcHideLocalIpsWithMdns",
+  // Chromium's sandbox for its sound process doesn't start with system rights. That process handles only this computer's own
+  // sound: nothing a viewer sends ever reaches it.
+  ...(SERVICE ? ["AudioServiceSandbox"] : []),
+].join(","));
+app.commandLine.appendSwitch("force-fieldtrials", [
+  // Tells the viewer's browser to show each picture at once. By itself it holds pictures back to even out their timing.
+  "WebRTC-ForceSendPlayoutDelay/min_ms:0,max_ms:0",
+  // Keeps testing for a faster connection while little happens, so that it's known before a lot does. Pictures sent as "text"
+  // have that anyway. Never add WebRTC-ProbingScreenshareBwe, the same for those: Chromium crashes when it's given both.
+  "WebRTC-StrictPacingAndProbing/2.5,500,80,40,-60,3",
+].join("/") + "/");
 if (dev && process.env.RM_USER_DATA) app.setPath("userData", process.env.RM_USER_DATA);
 if (!SERVER.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(SERVER)) throw new Error("RM_SERVER must use https");
 
@@ -73,7 +85,6 @@ async function start(): Promise<void> {
   Menu.setApplicationMenu(null);
   if (SERVICE) keepLog();
   const store = new Store();
-  const windows = process.platform === "win32" ? await import("./native/windows.ts") : null;
   let inputProblem: string | null = null;
   let onDesktop: (name: string) => void = () => {};
   const serviceInput = SERVICE ? new ServiceInput(helperExe, (name) => onDesktop(name)) : null;
@@ -190,8 +201,7 @@ async function start(): Promise<void> {
     paused: () => store.data.paused,
     lockout: new Lockout(() => store.data.pinFailures, () => store.save()),
     lockScreen: () => void asUser("system.action", { action: "lock" }),
-    directScreen: !TEST_PATTERN && process.platform === "win32" && existsSync(helperExe) ? (area, fps, onPixels) => new DirectScreen(helperExe, area, fps, onPixels) : null,
-    monitorOn: () => !windows || windows.monitorOn(),
+    directScreen: !TEST_PATTERN && process.platform === "win32" && existsSync(helperExe) ? (area, fps, on) => new DirectScreen(helperExe, area, fps, on) : null,
     secureAttention: serviceInput && (() => serviceInput.secureAttention()),
     tools: makeTools,
     ask: ({ seconds, ...prompt }) => new Promise((answer) => {
