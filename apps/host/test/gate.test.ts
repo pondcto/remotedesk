@@ -4,6 +4,7 @@ import { DEFAULT_POLICY, FULL_PERMISSIONS, VIEW_ONLY, type Permissions, type Pol
 import { decide, hashPin, Lockout, validPin, type Approval, type Failures } from "../src/gate.ts";
 
 const owner: Requester = { name: "D", username: "david", kind: "owner", ip: "1.1.1.1" };
+const shared: Requester = { name: "S", username: "sam", kind: "shared", ip: "1.1.1.1" };
 const guest: Requester = { name: "G", username: null, kind: "guest", ip: "1.1.1.1" };
 const PIN = "482915";
 const hash = await hashPin(PIN);
@@ -19,7 +20,7 @@ function rig(options: { policy?: Partial<Policy>; answer?: Approval["result"]; n
       return { result: options.answer ?? "timeout", permissions: options.narrowed ?? permissions } as Approval;
     },
   };
-  const go = (pin?: string, requester = owner, wanted = FULL_PERMISSIONS, allowed = FULL_PERMISSIONS) => decide(deps, { requester, allowed, wanted, pin }, () => calls.push("pending"));
+  const go = (pin?: string, requester = shared, wanted = FULL_PERMISSIONS, allowed = FULL_PERMISSIONS) => decide(deps, { requester, allowed, wanted, pin }, () => calls.push("pending"));
   return { go, calls };
 }
 
@@ -75,15 +76,30 @@ test("lockouts grow, and many accounts share one limit", () => {
 
 test("permissions are the least of share, request and local choice", async () => {
   const narrowed = { ...FULL_PERMISSIONS, files: false };
-  const d = await rig({ answer: "allow", narrowed }).go(undefined, owner, { ...FULL_PERMISSIONS, audio: false }, { ...FULL_PERMISSIONS, system: false });
+  const d = await rig({ answer: "allow", narrowed }).go(undefined, shared, { ...FULL_PERMISSIONS, audio: false }, { ...FULL_PERMISSIONS, system: false });
   assert.deepEqual(d.ok && d.permissions, { ...FULL_PERMISSIONS, files: false, audio: false, system: false });
-  const view = await rig().go(PIN, owner, FULL_PERMISSIONS, VIEW_ONLY);
+  const view = await rig().go(PIN, shared, FULL_PERMISSIONS, VIEW_ONLY);
   assert.deepEqual(view.ok && view.permissions, VIEW_ONLY);
 });
 
-test("autoApprove grants access without PIN or prompt", async () => {
-  const r = rig({ policy: { autoApprove: true } });
-  assert.deepEqual(await r.go(), { ok: true, permissions: FULL_PERMISSIONS, how: "Approved at the computer" });
+test("the owner's permissions are the least of share and request", async () => {
+  const d = await rig().go(undefined, owner, { ...FULL_PERMISSIONS, audio: false }, { ...FULL_PERMISSIONS, system: false });
+  assert.deepEqual(d.ok && d.permissions, { ...FULL_PERMISSIONS, audio: false, system: false });
+});
+
+test("the owner gets in without a PIN or prompt", async () => {
+  const r = rig({ pinHash: null });
+  assert.deepEqual(await r.go(undefined, owner), { ok: true, permissions: FULL_PERMISSIONS, how: "Owner" });
+  assert.deepEqual(r.calls, []);
+});
+
+test("the owner is still blocked when paused", async () => {
+  assert.equal((await rig({ paused: true }).go(undefined, owner)).ok, false);
+});
+
+test("autoApprove grants access to non-owners without PIN or prompt", async () => {
+  const r = rig({ policy: { autoApprove: true }, pinHash: null });
+  assert.deepEqual(await r.go(undefined, shared), { ok: true, permissions: FULL_PERMISSIONS, how: "Approved at the computer" });
   assert.deepEqual(r.calls, []);
 });
 

@@ -76,7 +76,7 @@ const Divider = () => <span className="mx-0.5 h-9 w-px shrink-0 bg-white/10" />;
 
 export function Screen({ session, initialView }: { session: RemoteSession; initialView: View }) {
   const state = useSession(session);
-  const { device, granted, displays, displayId, stats, me, clipboard, warnings } = state;
+  const { device, granted, displays, displayId, stats, clipboard, warnings } = state;
   const { toast } = useFeedback();
   const [prefs, setPrefs] = usePrefs();
   const perm = granted!;
@@ -199,7 +199,7 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
       <div className={cx("flex min-h-0 flex-1", view !== "desktop" && "hidden")}>
         <div className="relative flex min-w-0 flex-1 p-3">
           <Desktop session={session} scale={prefs.scale} captured={captured} clipboardOn={clipboardOn} muted={muted} hidden={view !== "desktop"} />
-          {!full && <p data-testid="status" data-secure={state.secure} className="pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-b-md bg-slate-800/90 px-3.5 py-1.5 text-xs whitespace-nowrap max-sm:hidden"><span className="size-2 rounded-full bg-green-500" />{state.secure ? "Windows security screen" : "Remote Session Active"} &bull; Connected by {me}</p>}
+          {!full && state.secure && <p data-testid="status" data-secure className="pointer-events-none absolute top-3 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-b-md bg-slate-800/90 px-3.5 py-1.5 text-xs whitespace-nowrap max-sm:hidden"><span className="size-2 rounded-full bg-green-500" />Windows security screen</p>}
         </div>
         {panel && !full && <SidePanel session={session} stats={history} onClose={() => setPanel(false)} />}
       </div>

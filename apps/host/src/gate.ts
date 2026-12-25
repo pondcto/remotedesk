@@ -53,7 +53,7 @@ export class Lockout {
 
 export interface Approval { result: "allow" | "deny" | "timeout"; permissions: Permissions }
 export type Decision =
-  | { ok: true; permissions: Permissions; how: "PIN" | "Approved at the computer" }
+  | { ok: true; permissions: Permissions; how: "PIN" | "Owner" | "Approved at the computer" }
   | { ok: false; reason: DenyReason; message: string; retry: boolean };
 
 export interface GateDeps {
@@ -76,6 +76,8 @@ export async function decide(
   const { requester, pin } = request;
   const permissions = intersectPermissions(request.allowed, request.wanted);
   if (deps.paused()) return { ok: false, reason: "paused", message: "Connections are paused on this computer.", retry: false };
+
+  if (request.requester.kind === "owner") return { ok: true, permissions, how: "Owner" };
 
   const policy = deps.policy();
   if (policy.autoApprove) return { ok: true, permissions, how: "Approved at the computer" };
