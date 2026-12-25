@@ -32,5 +32,6 @@ export async function accessibleDevices(db: Db, user: User, deviceId?: string): 
 export async function deviceAudience(db: Db, deviceId: string): Promise<Set<string>> {
   const owner = db.select({ id: schema.devices.ownerId }).from(schema.devices).where(eq(schema.devices.id, deviceId));
   const shared = db.select({ id: schema.shares.userId }).from(schema.shares).where(eq(schema.shares.deviceId, deviceId));
-  return new Set([...(await owner), ...(await shared)].map((r) => r.id));
+  const admins = db.select({ id: schema.users.id }).from(schema.users).where(and(eq(schema.users.role, "admin"), isNull(schema.users.disabledAt)));
+  return new Set([...(await owner), ...(await shared), ...(await admins)].map((r) => r.id));
 }

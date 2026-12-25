@@ -14,7 +14,8 @@ function Stat({ icon: Icon, tint, label, value }: { icon: LucideIcon; tint: stri
 }
 
 export default function Page() {
-  const { onlineClients } = useAccount();
+  const { user, onlineClients } = useAccount();
+  const isAdmin = user.role === "admin";
   const { devices, loading, error } = useDevices();
   const { data: overview } = useQuery<{ avgLatencyMs: number | null; bytes: number }>("/overview");
   const [filter, setFilter] = useState<"all" | "online" | "offline">("all");
@@ -29,7 +30,7 @@ export default function Page() {
   return (
     <>
       <title>Dashboard - RemoteMorrow</title>
-      <PageTitle actions={<Link href="/add-device" className={buttonClass("primary")}><Plus size={16} />Add Device</Link>}>My Connected Computers</PageTitle>
+      <PageTitle actions={<Link href="/add-device" className={buttonClass("primary")}><Plus size={16} />Add Device</Link>}>{isAdmin ? "All Computers" : "My Connected Computers"}</PageTitle>
       <div className="mb-4 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Stat icon={Monitor} tint="bg-indigo-950 text-indigo-400" label="Active Devices" value={loading ? "-" : `${online}/${devices.length}`} />
         <Stat icon={Users} tint="bg-green-950 text-ok" label="Browsers Signed In" value={String(onlineClients)} />

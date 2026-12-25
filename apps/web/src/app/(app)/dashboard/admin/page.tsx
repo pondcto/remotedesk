@@ -1,9 +1,13 @@
 "use client";
-import { useDeferredValue, useState } from "react";
+import Link from "next/link";
+import { useDeferredValue, useMemo, useState } from "react";
+import { ArrowLeftRight, Eye, Search } from "lucide-react";
+import { formatDeviceId } from "@remotemorrow/protocol";
 import { useAccount } from "@/components/account";
+import { useDevices } from "@/components/devices";
 import { PageTitle } from "@/components/shell";
-import { Alert, Badge, Button, Card, Input, Modal, Spinner, Table, useFeedback } from "@/components/ui";
-import { api, message, refresh, stamp, useQuery } from "@/lib/api";
+import { Alert, Badge, Button, buttonClass, Card, cx, Empty, Input, Modal, OsIcon, Spinner, Table, useFeedback } from "@/components/ui";
+import { api, message, refresh, stamp, timeAgo, useQuery } from "@/lib/api";
 
 interface Row { id: string; name: string; username: string; role: "user" | "admin"; createdAt: string; disabledAt: string | null; twoFactor: boolean; devices: number }
 
@@ -25,6 +29,12 @@ export default function Page() {
     if (!(await confirm({ title: "Create a reset link?", body: `Whoever opens it can set a new password for ${u.username}. Give it to that person only. It works once, for one hour.`, confirm: "Create link" }))) return;
     await api<{ url: string }>("POST", `/admin/users/${u.id}/reset-link`).then(({ url }) => setLink({ username: u.username, url }), (e) => toast(message(e), "bad"));
   }
+  const { devices, loading: devicesLoading } = useDevices();
+  const [dq, setDq] = useState("");
+  const shownDevices = useMemo(() => {
+    const needle = dq.trim().toLowerCase();
+    return devices.filter((d) => !needle || [d.name, d.hostname, d.localIp, d.publicIp, d.ownerName, d.osVersion].some((v) => v?.toLowerCase().includes(needle)));
+  }, [devices, dq]);
   const cells: [string, string | number][] = totals ? [["Accounts", totals.users], ["Computers", totals.devices], ["Sessions ever", totals.sessions], ["Computers online", totals.live.hosts], ["Browsers online", totals.live.clients], ["Sessions running", totals.live.sessions]] : [];
   return (
     <><title>Admin Panel - RemoteMorrow</title><PageTitle>Admin Panel</PageTitle>
@@ -42,6 +52,24 @@ export default function Page() {
             </Table>
           )}
           {(page > 0 || data?.more) && <div className="mt-4 flex justify-end gap-2"><Button size="sm" disabled={!page} onClick={() => setPage(page - 1)}>Newer</Button><Button size="sm" disabled={!data?.more} onClick={() => setPage(page + 1)}>Older</Button></div>}
+        </div>
+      </Card>
+      <Card title="All Computers" className="mt-5" actions={<Input type="search" aria-label="Search computers" placeholder="Search by name, IP, or owner" value={dq} onChange={(e) => setDq(e.target.value)} className="!w-64" />}>
+        <div className="p-4">
+          {devicesLoading ? <Spinner /> : !shownDevices.length ? <Empty icon={Search} title="No computers found" /> : (
+            <Table head={["Computer", "Owner", "ID", "Address", "Status", ""]}>
+              {shownDevices.map((d) => (
+                <tr key={d.id}>
+                  <td><span className="flex items-center gap-2.5"><OsIcon os={d.os} className="size-4 shrink-0" /><span><span className="block font-medium">{d.name}</span><span className="text-xs text-dim">{d.osVersion}</span></span></span></td>
+                  <td>{d.ownerName}</td>
+                  <td className="tabular-nums">{formatDeviceId(d.publicId)}</td>
+                  <td>{d.localIp}</td>
+                  <td>{d.online ? <Badge tone="ok" dot>Online</Badge> : <span className="text-dim">Seen {timeAgo(d.lastSeenAt)}</span>}</td>
+                  <td><span className="flex justify-end">{d.online && <Link href={`/connect/${d.id}`} target="_blank" className={buttonClass("primary", "sm")}>{d.activeSessions.length ? <><Eye size={14} />View</> : <><ArrowLeftRight size={14} />Connect</>}</Link>}</span></td>
+                </tr>
+              ))}
+            </Table>
+          )}
         </div>
       </Card>
       {link && <Modal title={`Reset link for ${link.username}`} onClose={() => setLink(null)}><p className="mb-3 text-dim">It works once, for one hour, and isn&apos;t shown again.</p><code data-testid="reset-link" className="block rounded-md bg-page p-3 font-mono text-xs break-all select-all">{link.url}</code><Button variant="primary" className="mt-4 w-full" onClick={() => navigator.clipboard.writeText(link.url).then(() => toast("Link copied."), () => toast("Couldn't copy. Select the link instead.", "bad"))}>Copy link</Button></Modal>}</>
