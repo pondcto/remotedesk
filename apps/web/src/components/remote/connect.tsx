@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, Eye, EyeOff, Info, LoaderCircle, LogOut, Monitor, ShieldCheck, WifiOff } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, LoaderCircle, LogOut, Monitor, ShieldCheck, WifiOff } from "lucide-react";
 import { formatDeviceId, formatDuration, intersectPermissions, type Permissions } from "@remotemorrow/protocol";
 import { RemoteSession, type Credentials } from "@/lib/remote/session";
 import { Socket } from "@/lib/socket";
@@ -109,7 +109,7 @@ function Returning({ name, reason, since, online, home, onReturn, onGiveUp }: { 
 }
 
 function Setup({ session, guest, home }: { session: RemoteSession; guest: boolean; home: string }) {
-  const { phase, code, device, allowed, denied, waitUntil, stats } = useSession(session);
+  const { phase, device, allowed, denied, waitUntil, stats } = useSession(session);
   const [wanted, setWanted] = useState<Permissions | null>(null);
   const [shown, setShown] = useState(false);
   const [now, setNow] = useState(Date.now);
@@ -141,9 +141,6 @@ function Setup({ session, guest, home }: { session: RemoteSession; guest: boolea
               <span className={cx("grid size-10 shrink-0 place-items-center rounded-full bg-teal-600/30 text-teal-200", !ready && "animate-pulse")}><ShieldCheck size={21} /></span>
               <div><p className="font-semibold">{waiting ? "Awaiting Authorization" : ready ? "Ready to Authorize" : "Connecting"}</p><p role="status" className="text-xs text-teal-100/80">{status}</p></div>
             </div>
-            <h3 className="mt-5 mb-2 font-semibold">Security Code Verification</h3>
-            <output data-testid="security-code" className="inline-block rounded-md border border-line bg-field/70 px-3 py-1.5 font-mono text-xl font-bold tracking-[.18em]">{code ? `${code.slice(0, 3)} ${code.slice(3)}` : "--- ---"}</output>
-            <p className="mt-3 flex gap-2.5 rounded-md bg-blue-950/60 px-3 py-2.5 text-blue-100"><Info size={16} className="mt-0.5 shrink-0 text-blue-400" />If someone is at {name}, check that they see this same code. If it differs, stop: the connection isn&apos;t private.</p>
             {device?.unattended && (
               <div className="mt-5">
                 <label htmlFor="pin" className="mb-2 block font-semibold">Enter Session Passcode</label>

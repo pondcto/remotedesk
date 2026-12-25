@@ -52,6 +52,7 @@ export type ClipboardDirection = z.infer<typeof ClipboardDirection>;
 export const Policy = z.object({
   requireLocalApproval: z.boolean(),
   noResponseAction: NoResponseAction,
+  autoApprove: z.boolean().default(false),
   strictTwoFactor: z.boolean(),
   clipboardSync: z.boolean(),
   clipboardDirection: ClipboardDirection,
@@ -63,6 +64,7 @@ export type Policy = z.infer<typeof Policy>;
 export const DEFAULT_POLICY: Policy = {
   requireLocalApproval: false,
   noResponseAction: "reject",
+  autoApprove: false,
   strictTwoFactor: false,
   clipboardSync: true,
   clipboardDirection: "bidirectional",

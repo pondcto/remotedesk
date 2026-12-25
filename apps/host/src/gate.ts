@@ -77,6 +77,9 @@ export async function decide(
   const permissions = intersectPermissions(request.allowed, request.wanted);
   if (deps.paused()) return { ok: false, reason: "paused", message: "Connections are paused on this computer.", retry: false };
 
+  const policy = deps.policy();
+  if (policy.autoApprove) return { ok: true, permissions, how: "Approved at the computer" };
+
   let pinOk = false;
   const hash = requester.kind === "guest" ? null : deps.pinHash();
   if (pin !== undefined && hash) {
@@ -93,7 +96,6 @@ export async function decide(
     deps.lockout.reset(who);
   }
 
-  const policy = deps.policy();
   if (pinOk && !policy.requireLocalApproval) return { ok: true, permissions, how: "PIN" };
 
   onPending(APPROVAL_TIMEOUT_SECONDS);

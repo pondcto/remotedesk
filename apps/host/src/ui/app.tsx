@@ -180,7 +180,6 @@ function Prompt({ state, id }: { state: UiState; id: string }) {
     <main className="prompt">
       <h1>{requester.name} wants to connect</h1>
       <p>{requester.username && <>Username: {requester.username}<br /></>}{who}<br />From {requester.ip}</p>
-      <section className="card"><small>Security code. It must match the one on their screen.</small><div className="big-code">{prompt.code.slice(0, 3)} {prompt.code.slice(3)}</div></section>
       <fieldset><legend>They will be able to</legend>
         <label><input type="checkbox" checked disabled /> See this screen</label>
         {offered.map((k) => <label key={k}><input type="checkbox" checked={current[k]} onChange={(e) => setAllowed({ ...current, [k]: e.target.checked })} /> {PERMISSION_LABELS[k].replace(" (Optional)", "")}</label>)}

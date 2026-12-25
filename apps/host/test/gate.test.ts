@@ -81,6 +81,17 @@ test("permissions are the least of share, request and local choice", async () =>
   assert.deepEqual(view.ok && view.permissions, VIEW_ONLY);
 });
 
+test("autoApprove grants access without PIN or prompt", async () => {
+  const r = rig({ policy: { autoApprove: true } });
+  assert.deepEqual(await r.go(), { ok: true, permissions: FULL_PERMISSIONS, how: "Approved at the computer" });
+  assert.deepEqual(r.calls, []);
+});
+
+test("autoApprove is still blocked when paused", async () => {
+  const r = rig({ policy: { autoApprove: true }, paused: true });
+  assert.equal((await r.go()).ok, false);
+});
+
 test("paused refuses everyone; weak PINs are refused", async () => {
   assert.equal((await rig({ paused: true, answer: "allow" }).go(PIN)).ok, false);
   for (const weak of ["12345", "111111", "123456", "987654", "abcdef"]) assert.equal(validPin(weak), false, weak);

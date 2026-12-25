@@ -44,6 +44,7 @@ export default function Page() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card title="Access & Consent Security Policies">
             <div className="space-y-5 p-5">
+              <Row title="Auto-Approve Connections" text="Automatically grant access to anyone who connects, without requiring a PIN or someone at the computer to press Allow." on={policy.autoApprove} onChange={(autoApprove) => change({ autoApprove })} />
               <Row title="Require Local User Approval" text="Prompt the remote computer's user to accept every connection, even after a correct PIN. Computers without a PIN always prompt." on={policy.requireLocalApproval} onChange={(requireLocalApproval) => change({ requireLocalApproval })}>
                 {policy.requireLocalApproval && <label className="flex flex-wrap items-center gap-2">If no response after 30s:<Select value={policy.noResponseAction} onChange={(e) => change({ noResponseAction: e.target.value as Policy["noResponseAction"] })}><option value="reject">Reject connection</option><option value="allow_with_pin">Allow if the PIN was correct</option><option value="lock">Reject and lock the screen</option></Select></label>}
               </Row>
@@ -62,7 +63,7 @@ export default function Page() {
           <Card title="Encryption & Network Settings">
             <div className="space-y-6 p-5 [&_svg]:mt-0.5 [&_svg]:shrink-0">
               <div className="flex gap-3"><LockKeyhole size={18} className="text-ok" /><div><Badge tone="ok">End-to-End Encryption - Always on</Badge><p className="mt-2 text-xs text-dim">Screen, input and files are encrypted between the two computers (WebRTC with DTLS). Each session shows the exact cipher it negotiated.</p></div></div>
-              <div className="flex gap-3"><Fingerprint size={18} className="text-blue-300" /><div><h3 className="font-semibold">Certificate</h3><p className="text-xs text-dim">Both sides create a new certificate for every session. The six-digit security code comes from both, so matching codes mean nobody is in between.</p></div></div>
+              <div className="flex gap-3"><Fingerprint size={18} className="text-blue-300" /><div><h3 className="font-semibold">Certificate</h3><p className="text-xs text-dim">Both sides create a new certificate for every session. Certificates are verified during the connection handshake.</p></div></div>
               <div className="flex gap-3"><ArrowLeftRight size={18} className="text-blue-300" /><div><h3 className="font-semibold">WebRTC direct P2P</h3><p className="text-xs text-dim">Computers connect directly when their networks allow it. Otherwise traffic goes through our relay, which can&apos;t decrypt it.</p></div></div>
             </div>
           </Card>
