@@ -5,6 +5,10 @@ const socket = process.env.SOCKET_URL ?? "";
 
 /** A page that can drive other computers must never run a script we didn't ship, hence a fresh nonce per request. */
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname === "/") {
+    const signed = request.cookies.has("__Host-rm_session") || request.cookies.has("rm_session");
+    if (signed) return NextResponse.redirect(new URL("/dashboard", request.url));
+  }
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const dev = process.env.NODE_ENV === "development";
   const csp = [
