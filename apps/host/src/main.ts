@@ -17,6 +17,7 @@ import { DirectScreen } from "./native/direct-screen.ts";
 import { ServiceInput } from "./native/service-input.ts";
 import type { InputDriver } from "./native/types.ts";
 import { Sessions } from "./sessions.ts";
+import { askToShow } from "./show.ts";
 import { Store } from "./store.ts";
 import { LocalTools, type Tools, type ToolsLink } from "./tools.ts";
 import { WorkerTools } from "./worker-tools.ts";
@@ -64,13 +65,12 @@ const page = (name: string) => join(import.meta.dirname, name);
 const asset = (name: string) => join(import.meta.dirname, "static", name);
 
 if (process.platform === "win32" && !dev && !SERVICE) {
-  // Started from the Start menu: the real app is already running as a service.
-  const running = connect(showPipe);
-  running.once("connect", () => app.exit(0));
-  running.once("error", () => void app.whenReady().then(() => {
+  // Started from the Start menu or by the installer: the real app runs as a service.
+  void Promise.all([askToShow(showPipe), app.whenReady()]).then(([shown]) => {
+    if (shown) return app.exit(0);
     dialog.showErrorBox("RemoteMorrow Host isn't running", "Its Windows service is stopped. Restart the computer, or start \"RemoteMorrow Host\" in Services. If that doesn't help, install it again.");
     app.exit(1);
-  }));
+  });
 } else if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.whenReady().then(start).catch((err: Error) => {
