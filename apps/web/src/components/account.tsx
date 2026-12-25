@@ -57,9 +57,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, [id]);
 
   const signOut = useCallback(async () => {
+    socket?.close(); // The server ends it too, which would send this page to sign in again.
     await api("POST", "/auth/logout").catch(() => {});
     location.assign("/");
-  }, []);
+  }, [socket]);
   const value = useMemo(() => user && socket && { user, setUser, signOut, socket, presence, onlineClients }, [user, socket, presence, onlineClients, signOut]);
   if (error) return <div className="mx-auto mt-24 max-w-sm space-y-3 text-center"><Alert>{error}</Alert><Button onClick={load}>Try again</Button></div>;
   if (!value) return <Spinner />;
