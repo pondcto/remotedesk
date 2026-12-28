@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>The mouse pointer: where it is and what it looks like, and drawing it where the viewer can't do that itself.</summary>
 internal sealed unsafe class Pointer

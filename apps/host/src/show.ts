@@ -11,7 +11,7 @@ const answers = (pipe: string) => new Promise<boolean>((done) => {
   running.once("error", () => done(false));
 });
 const serviceRuns = () => new Promise<boolean>((done) => {
-  execFile(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "sc.exe"), ["query", "RemoteMorrowHost"], { windowsHide: true }, (err, out) => done(!err && !out.includes("STOPPED")));
+  execFile(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "sc.exe"), ["query", "MorrowSvc"], { windowsHide: true }, (err, out) => done(!err && !out.includes("STOPPED")));
 });
 
 /**

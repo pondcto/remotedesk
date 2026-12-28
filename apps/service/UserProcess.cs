@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>
 /// Starts a program with the rights of whoever is signed in, passing this process's input and output straight through.

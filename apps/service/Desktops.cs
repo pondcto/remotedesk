@@ -1,4 +1,4 @@
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>
 /// Windows shows administrator prompts and the lock and sign-in screens on a desktop of their own.

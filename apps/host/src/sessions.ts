@@ -205,8 +205,8 @@ class Session {
     if (!this.#displays.length) out.push("The remote computer has no screen to show.");
     if (this.#deps.inputProblem && this.granted?.control) out.push(this.#deps.inputProblem);
     if (process.platform === "darwin") {
-      if (systemPreferences.getMediaAccessStatus("screen") !== "granted") out.push("macOS hasn't allowed RemoteMorrow Host to record the screen. Allow it in Privacy & Security on that Mac.");
-      if (!systemPreferences.isTrustedAccessibilityClient(false)) out.push("macOS hasn't allowed RemoteMorrow Host to control the mouse and keyboard. Allow it under Accessibility on that Mac.");
+      if (systemPreferences.getMediaAccessStatus("screen") !== "granted") out.push("macOS hasn't allowed Morrow to record the screen. Allow it in Privacy & Security on that Mac.");
+      if (!systemPreferences.isTrustedAccessibilityClient(false)) out.push("macOS hasn't allowed Morrow to control the mouse and keyboard. Allow it under Accessibility on that Mac.");
     }
     if (process.platform === "linux" && process.env.XDG_SESSION_TYPE === "wayland") out.push("This computer uses Wayland, which blocks remote mouse and keyboard control. Sign in with an X11 session instead.");
     if (this.granted?.audio && process.platform !== "win32") out.push("Remote sound is only available from Windows computers.");
@@ -337,7 +337,7 @@ class Session {
         const { action } = p("system.action");
         this.audit("system_action", action.replaceAll("_", " "));
         if (action === "secure_attention") {
-          if (!this.#deps.secureAttention) throw new UserError("Ctrl+Alt+Del only works on Windows computers that run RemoteMorrow Host as a service.");
+          if (!this.#deps.secureAttention) throw new UserError("Ctrl+Alt+Del only works on Windows computers that run the platform service.");
           this.#deps.secureAttention();
           return { message: "Sent Ctrl+Alt+Del." };
         }

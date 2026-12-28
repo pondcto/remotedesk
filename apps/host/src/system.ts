@@ -102,7 +102,7 @@ export async function processes(): Promise<ProcessInfo[]> {
 const own = (pid: number) => pid === process.pid || pid === process.ppid;
 
 export async function endProcess(pid: number): Promise<string> {
-  if (own(pid)) throw new UserError("That's the RemoteMorrow host itself. Use Disconnect to end the session.");
+  if (own(pid)) throw new UserError("That's the host process itself. Use Disconnect to end the session.");
   const name = lastList.get(pid)?.path.split(/[\\/]/).at(-1) ?? `PID ${pid}`;
   try {
     process.kill(pid, "SIGTERM"); // On Windows this ends the process immediately.
@@ -202,7 +202,7 @@ export function actionCommand(action: Exclude<SystemAction, "report" | "check_up
   const appleEvent = (verb: string): Command => ["osascript", ["-e", `tell application "System Events" to ${verb}`]];
   const table: Partial<Record<NodeJS.Platform, Partial<Record<typeof action, Command>>>> = {
     win32: {
-      restart: ["shutdown.exe", ["/r", "/t", "5", "/c", "Restart requested through RemoteMorrow"]],
+      restart: ["shutdown.exe", ["/r", "/t", "5", "/c", "Restart requested by user"]],
       safe_mode: ["shutdown.exe", ["/r", "/o", "/t", "5"]],
       sign_out: ["shutdown.exe", ["/l"]],
       flush_dns: ["ipconfig.exe", ["/flushdns"]],
@@ -241,7 +241,7 @@ async function checkUpdates(): Promise<string> {
 
 async function report(): Promise<string> {
   const [details, list, system] = await Promise.all([specs(), processes(), events("system").catch(() => [])]);
-  const lines = [`RemoteMorrow diagnostic report`, `Created ${new Date().toISOString()}`, ""];
+  const lines = [`Diagnostic report`, `Created ${new Date().toISOString()}`, ""];
   for (const s of details) lines.push(`== ${s.title}`, ...s.rows.map(([k, v]) => `${k}: ${v}`), "");
   lines.push("== Busiest processes", ...list.slice(0, 25).map((p) => `${String(p.pid).padStart(7)}  ${p.cpu.toFixed(1).padStart(5)}%  ${formatBytes(p.mem).padStart(9)}  ${p.name}`), "");
   lines.push("== Recent system warnings and errors", ...system.filter((e) => e.level !== "info").slice(0, 50).map((e) => `${e.time}  ${e.level}  ${e.source}  ${e.message.replace(/\s+/g, " ").slice(0, 300)}`));

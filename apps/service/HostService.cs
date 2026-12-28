@@ -2,12 +2,12 @@ using System.Diagnostics;
 using System.ServiceProcess;
 using Microsoft.Win32;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 internal sealed class HostService : ServiceBase
 {
-    public const string Name = "RemoteMorrowHost";
-    public const string SettingsKey = @"SOFTWARE\RemoteMorrow";
+    public const string Name = "MorrowSvc";
+    public const string SettingsKey = @"SOFTWARE\Morrow";
     private readonly CancellationTokenSource stop = new();
     private Supervisor? supervisor;
     private Task running = Task.CompletedTask;
@@ -21,8 +21,7 @@ internal sealed class HostService : ServiceBase
 
     protected override void OnStart(string[] args)
     {
-        // Installed as <folder>\resources\service\this.exe, next to <folder>\RemoteMorrow Host.exe.
-        var hostApp = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "RemoteMorrow Host.exe"));
+        var hostApp = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "Morrow.exe"));
         // Only administrators can write here. For companies running their own server.
         var server = Registry.LocalMachine.OpenSubKey(SettingsKey)?.GetValue("Server") as string;
         supervisor = new Supervisor(hostApp, server is null ? [] : [$"--server={server}"], Log);

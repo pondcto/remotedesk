@@ -1,7 +1,7 @@
 using System.Globalization;
 using Microsoft.Win32;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>
 /// Types and clicks on whichever desktop Windows is showing: the normal one, an administrator prompt, or the lock and sign-in screen.
@@ -70,7 +70,7 @@ internal static unsafe class InputHelper
     /// <summary>Windows takes Ctrl+Alt+Del from services only while a policy says so. It is allowed for this one press, then put back.</summary>
     private static void SecureAttention()
     {
-        if (!Launcher.IsSystem) throw new InvalidOperationException("Ctrl+Alt+Del needs the RemoteMorrow service.");
+        if (!Launcher.IsSystem) throw new InvalidOperationException("Ctrl+Alt+Del needs the platform service.");
         const string value = "SoftwareSASGeneration";
         using var policy = Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
         var before = policy.GetValue(value);

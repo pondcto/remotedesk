@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>The Windows calls this program needs, and nothing else.</summary>
 internal static unsafe partial class Native

@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Text;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>Keeps one host app running where the person at the computer is: in the session shown on its own screen.</summary>
 internal sealed class Supervisor(string hostApp, string[] arguments, Action<string> log)
@@ -46,7 +46,7 @@ internal sealed class Supervisor(string hostApp, string[] arguments, Action<stri
     private async Task<bool> Watch(uint session, CancellationToken stop)
     {
         // A name nobody can guess and only this account can open: a request to quit must come from here.
-        var name = $"RemoteMorrow.{Guid.NewGuid():N}";
+        var name = $"Mw.{Guid.NewGuid():N}";
         await using var control = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
         using var give = new CancellationTokenSource();

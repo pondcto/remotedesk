@@ -1,6 +1,6 @@
-appId: com.remotemorrow.host
-productName: RemoteMorrow Host
-copyright: RemoteMorrow
+appId: com.morrow.app
+productName: Morrow
+copyright: Morrow
 electronVersion: 45.8.2
 directories: { output: release, buildResources: build }
 files:
@@ -14,11 +14,11 @@ electronLanguages: [en, en-US]
 # Native code can't be loaded from inside the archive.
 asarUnpack: ["**/node_modules/koffi/**", "**/node_modules/@koromix/**", "**/node_modules/node-pty/**"]
 npmRebuild: false
-artifactName: RemoteMorrow-Host-${version}-${os}-${arch}.${ext}
+artifactName: Morrow-${version}-${os}-${arch}.${ext}
 win:
   target: [{ target: nsis, arch: [x64] }]
   # The C# program behind the Windows service. Build it first: npm run build:service
-  extraResources: [{ from: ../service/dist, to: service, filter: ["*.exe"] }]
+  extraResources: [{ from: ../service/dist, to: svc, filter: ["*.exe"] }]
 nsis:
   include: build/installer.nsh
   oneClick: true
@@ -33,10 +33,10 @@ mac:
   hardenedRuntime: true
   extendInfo:
     LSUIElement: false
-    NSScreenCaptureUsageDescription: RemoteMorrow Host shows this screen to people you allow to connect.
+    NSScreenCaptureUsageDescription: Morrow shows this screen to people you allow to connect.
 linux:
   target: [AppImage, deb, rpm]
   category: Network
-  maintainer: RemoteMorrow <support@remotemorrow.com>
-  executableName: remotemorrow-host
+  maintainer: Morrow <support@remotemorrow.com>
+  executableName: morrow
 deb: { depends: [libxtst6, libx11-6, libnotify4, libnss3] }

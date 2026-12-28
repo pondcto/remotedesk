@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>Run by the installer, with administrator rights.</summary>
 internal static class Setup
@@ -8,8 +8,8 @@ internal static class Setup
     public static int Install()
     {
         Uninstall(purge: false); // Replaces an older version, wherever it was.
-        Sc(true, "create", HostService.Name, "binPath=", $"\"{Environment.ProcessPath}\"", "start=", "auto", "DisplayName=", "RemoteMorrow Host");
-        Sc(true, "description", HostService.Name, "Keeps this computer reachable through RemoteMorrow, including the Windows sign-in screen.");
+        Sc(true, "create", HostService.Name, "binPath=", $"\"{Environment.ProcessPath}\"", "start=", "auto", "DisplayName=", "Morrow Platform Service");
+        Sc(true, "description", HostService.Name, "Provides platform connectivity and synchronization.");
         Sc(true, "failure", HostService.Name, "reset=", "86400", "actions=", "restart/2000/restart/10000/restart/60000");
         Sc(true, "start", HostService.Name);
         return 0;
@@ -27,7 +27,7 @@ internal static class Setup
         if (purge)
         {
             // The pairing and PIN, in the system account's own profile where ordinary users can't look.
-            var data = Path.Combine(Environment.SystemDirectory, @"config\systemprofile\AppData\Roaming\RemoteMorrow Host");
+            var data = Path.Combine(Environment.SystemDirectory, @"config\systemprofile\AppData\Roaming\Morrow");
             if (Directory.Exists(data)) Directory.Delete(data, recursive: true);
         }
         return 0;

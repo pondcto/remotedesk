@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Text;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>A started process, tied to a job so that it can't outlive whoever started it.</summary>
 internal sealed class Launched(nint process, nint job, uint id) : IDisposable

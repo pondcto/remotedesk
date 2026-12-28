@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>
 /// Turns Windows' BGRA pixels into I420, which is what video encoders work on: brightness for every pixel, colour for every four.

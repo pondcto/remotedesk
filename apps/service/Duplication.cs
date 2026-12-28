@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>
 /// One monitor's picture through DXGI desktop duplication. Windows wakes the caller the moment it has drawn something and says

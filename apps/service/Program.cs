@@ -1,5 +1,5 @@
 using System.ServiceProcess;
-using RemoteMorrow.Service;
+using Morrow.Platform;
 
 // Windows starts this without arguments. Everything else is for the installer, the host app and developers.
 try

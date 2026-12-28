@@ -131,7 +131,7 @@ function Main({ state }: { state: UiState }) {
   const missing = state.permissions && (!state.permissions.screen || !state.permissions.accessibility);
   return (
     <main>
-      <header><img src="static/icon.png" alt="" width={36} height={36} /><div><h1>RemoteMorrow Host</h1><small>
+      <header><img src="static/icon.png" alt="" width={36} height={36} /><div><h1>Morrow</h1><small>
         {!paired ? "Not paired" : state.paused ? "Paused" : state.online ? <><i className="dot on" />Online</> : <><i className="dot" />Connecting to {new URL(state.server).host}...</>}
       </small></div></header>
       {!paired ? <Pair server={state.server} /> : state.offerPin || editing ? (

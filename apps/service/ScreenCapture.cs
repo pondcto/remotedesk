@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace RemoteMorrow.Service;
+namespace Morrow.Platform;
 
 /// <summary>
 /// Sends pictures of one monitor, whichever desktop it shows, with as little delay as possible: as soon as Windows has drawn

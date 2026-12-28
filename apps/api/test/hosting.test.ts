@@ -5,7 +5,7 @@ import { Browser, ORIGIN, startServer, type TestServer } from "./helpers.ts";
 // How the API behaves behind Vercel and Railway, with the outside services it calls played by this file.
 const outside: Record<string, () => Response> = {
   "https://api.github.com": () => Response.json({ assets: [
-    { name: "RemoteMorrow-Host-1.0.0-win-x64.exe", size: 5, browser_download_url: "https://github.com/o/r/releases/download/v1/RemoteMorrow-Host-1.0.0-win-x64.exe" },
+    { name: "Morrow-1.0.0-win-x64.exe", size: 5, browser_download_url: "https://github.com/o/r/releases/download/v1/Morrow-1.0.0-win-x64.exe" },
     { name: "notes.txt", size: 1, browser_download_url: "https://github.com/o/r/notes.txt" },
   ] }),
 };
@@ -53,5 +53,5 @@ test("the visitor's address comes from the hosting provider's header, not from w
 
 test("installers come from the latest GitHub release", async () => {
   const { installers } = await new Browser(server).ok("GET", "/api/downloads");
-  assert.deepEqual(installers.map((i: any) => [i.os, i.kind, i.url]), [["windows", "exe", "https://github.com/o/r/releases/download/v1/RemoteMorrow-Host-1.0.0-win-x64.exe"]]);
+  assert.deepEqual(installers.map((i: any) => [i.os, i.kind, i.url]), [["windows", "exe", "https://github.com/o/r/releases/download/v1/Morrow-1.0.0-win-x64.exe"]]);
 });

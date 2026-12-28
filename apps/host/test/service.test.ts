@@ -10,7 +10,7 @@ import { DirectScreen, screenReader, type Pixels, type PointerNews } from "../sr
 import { ServiceInput } from "../src/native/service-input.ts";
 import { WorkerTools } from "../src/worker-tools.ts";
 
-const exe = join(import.meta.dirname, "../../service/dist/RemoteMorrow.Service.exe");
+const exe = join(import.meta.dirname, "../../service/dist/Morrow.Platform.exe");
 const skip = existsSync(exe) ? false : "build apps/service first";
 let dir: string, worker: string;
 before(async () => {

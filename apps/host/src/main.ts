@@ -57,9 +57,9 @@ if (dev && process.env.RM_USER_DATA) app.setPath("userData", process.env.RM_USER
 if (!SERVER.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(SERVER)) throw new Error("RM_SERVER must use https");
 
 /** The C# program with everything that needs Windows itself. In development it's wherever the build put it. */
-const helperExe = dev ? join(import.meta.dirname, "../../service/dist/RemoteMorrow.Service.exe") : join(process.resourcesPath, "service", "RemoteMorrow.Service.exe");
+const helperExe = dev ? join(import.meta.dirname, "../../service/dist/Morrow.Platform.exe") : join(process.resourcesPath, "svc", "Morrow.Platform.exe");
 /** Opening this pipe asks the running app to show its window. It carries no data, so anyone may. */
-const showPipe = `\\\\.\\pipe\\RemoteMorrow.Show${dev ? `.${createHash("sha256").update(app.getPath("userData")).digest("hex").slice(0, 12)}` : ""}`;
+const showPipe = `\\\\.\\pipe\\Mw.Ctl${dev ? `.${createHash("sha256").update(app.getPath("userData")).digest("hex").slice(0, 12)}` : ""}`;
 
 const page = (name: string) => join(import.meta.dirname, name);
 const asset = (name: string) => join(import.meta.dirname, "static", name);
@@ -68,20 +68,20 @@ if (process.platform === "win32" && !dev && !SERVICE) {
   // Started from the Start menu or by the installer: the real app runs as a service.
   void Promise.all([askToShow(showPipe), app.whenReady()]).then(([shown]) => {
     if (shown) return app.exit(0);
-    dialog.showErrorBox("RemoteMorrow Host isn't running", "Its Windows service is stopped. Restart the computer, or start \"RemoteMorrow Host\" in Services. If that doesn't help, install it again.");
+    dialog.showErrorBox("Morrow isn't running", "Its Windows service is stopped. Restart the computer, or start \"Morrow Platform Service\" in Services. If that doesn't help, install it again.");
     app.exit(1);
   });
 } else if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.whenReady().then(start).catch((err: Error) => {
     // Without this a failed start leaves a process with no window and no explanation.
-    dialog.showErrorBox("RemoteMorrow Host couldn't start", err.stack ?? String(err));
+    dialog.showErrorBox("Morrow couldn't start", err.stack ?? String(err));
     app.exit(1);
   });
 }
 
 async function start(): Promise<void> {
-  app.setAppUserModelId("com.remotemorrow.host");
+  app.setAppUserModelId("com.morrow.app");
   Menu.setApplicationMenu(null);
   if (SERVICE) keepLog();
   const store = new Store();
@@ -160,7 +160,7 @@ async function start(): Promise<void> {
       main.show();
       return main.focus();
     }
-    main = openUi("main", { width: 440, height: 720, minWidth: 400, minHeight: 560, title: "RemoteMorrow Host", backgroundColor: "#0f172a", icon: asset("icon.png"), autoHideMenuBar: true, skipTaskbar: true });
+    main = openUi("main", { width: 440, height: 720, minWidth: 400, minHeight: 560, title: "Morrow", backgroundColor: "#0f172a", icon: asset("icon.png"), autoHideMenuBar: true, skipTaskbar: true });
     // Closing the window leaves the host running in the tray, or the computer would become unreachable.
     main.on("close", (e) => {
       if (quitting) return;
@@ -222,7 +222,7 @@ async function start(): Promise<void> {
     chatArrived: ({ by }) => {
       if (main?.isFocused()) return;
       if (SERVICE) return showMain(); // Windows doesn't show notifications from system processes.
-      const note = new Notification({ title: `Message from ${by}`, body: "Open RemoteMorrow Host to read and reply." });
+      const note = new Notification({ title: `Message from ${by}`, body: "Open Morrow to read and reply." });
       note.on("click", showMain);
       note.show();
     },
@@ -257,7 +257,7 @@ async function start(): Promise<void> {
       if (!now) accessCode = null;
       publish();
     },
-    rejected: () => forget("This computer was removed from its RemoteMorrow account."),
+    rejected: () => forget("This computer was removed from its account."),
     message: (m) => void onServer(m),
   });
 
@@ -281,7 +281,7 @@ async function start(): Promise<void> {
       case "session.end": sessions.end(m.sessionId, m.reason); break;
       case "access-code": accessCode = { code: m.code, expiresAt: m.expiresAt }; break;
       case "access-code.cleared": accessCode = null; break;
-      case "removed": return forget("This computer was removed from its RemoteMorrow account.");
+      case "removed": return forget("This computer was removed from its account.");
     }
     publish();
   }
@@ -324,9 +324,9 @@ async function start(): Promise<void> {
   function publish(): void {
     const now = state();
     for (const w of BrowserWindow.getAllWindows()) if (w !== engine) w.webContents.send("ui:state", now);
-    tray?.setToolTip(now.sessions.length ? `RemoteMorrow: ${now.sessions.map((s) => s.by).join(", ")} connected` : `RemoteMorrow Host: ${!now.paired ? "not paired" : now.paused ? "paused" : now.online ? "online" : "offline"}`);
+    tray?.setToolTip(now.sessions.length ? `${now.sessions.map((s) => s.by).join(", ")} connected` : `Morrow: ${!now.paired ? "not paired" : now.paused ? "paused" : now.online ? "online" : "offline"}`);
     tray?.setContextMenu(Menu.buildFromTemplate([
-      { label: "Open RemoteMorrow Host", click: showMain },
+      { label: "Open Morrow", click: showMain },
       ...(now.sessions.length ? [{ label: "Disconnect everyone", click: () => sessions.endAll("Ended at the computer") }] : []),
       { label: "Pause connections", type: "checkbox" as const, checked: now.paused, enabled: !!now.paired, click: () => void act({ type: "pause", on: !now.paused }) },
       { type: "separator" }, { label: "Quit", click: () => app.quit() },
