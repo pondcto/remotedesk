@@ -7,7 +7,7 @@ test("Windows driver", { skip: process.platform !== "win32" }, async (t) => {
   const { WindowsInput, processOwner } = await import("../src/native/windows.ts");
   const user32 = koffi.load("user32.dll");
   const GetAsyncKeyState = user32.func("int16 __stdcall GetAsyncKeyState(int key)");
-  koffi.struct("POINT", { x: "long", y: "long" });
+  try { koffi.struct("POINT", { x: "long", y: "long" }); } catch {}
   const GetCursorPos = user32.func("bool __stdcall GetCursorPos(_Out_ POINT *point)");
   const input = new WindowsInput();
   const isDown = (vk: number) => (GetAsyncKeyState(vk) & 0x8000) !== 0;

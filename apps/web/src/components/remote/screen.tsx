@@ -6,7 +6,7 @@ import { usePrefs, type Prefs } from "@/lib/prefs";
 import type { RemoteSession } from "@/lib/remote/session";
 import { saveBlob } from "@/lib/remote/transfers";
 import { Button, cx, IconButton, Logo, Modal, Select, Toggle, useFeedback } from "../ui";
-import { Desktop, errorToast } from "./desktop";
+import { Desktop, errorToast, type CaptureState } from "./desktop";
 import { Files } from "./files";
 import { useSession, useStats } from "./hooks";
 import { SidePanel } from "./panel";
@@ -83,6 +83,7 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
   const allowedView = (v: View) => { const need = TABS.find((t) => t[0] === v)![3]; return !need || perm[need]; };
   const [view, setView] = useState<View>(allowedView(initialView) ? initialView : "desktop");
   const [captured, setCaptured] = useState(true);
+  const [captureState, setCaptureState] = useState<CaptureState>("released");
   const [clipboardOn, setClipboardOn] = useState(true);
   const [muted, setMuted] = useState(true);
   const [full, setFull] = useState(false);
@@ -163,7 +164,7 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
         <button role="menuitem" type="button" onClick={() => { close(); void act("lock"); }}><Lock size={16} />Lock</button>
         <button role="menuitem" type="button" onClick={() => { close(); void act("sign_out"); }}><LogOut size={16} />Sign out</button>
       </>}</MenuTool>
-      <Tool icon={Mouse} label="Keyboard/Mouse" status={!perm.control ? "View only" : captured ? "Locked" : "Free"} active={captured && perm.control} disabled={!perm.control} onClick={() => setCaptured(!captured)} />
+      <Tool icon={Mouse} label="Keyboard/Mouse" status={!perm.control ? "View only" : captureState === "captured" ? "Captured" : captureState === "capturing" ? "Capturing" : captured ? "Ready" : "Free"} active={(captureState === "captured" || captureState === "capturing") && perm.control} disabled={!perm.control} onClick={() => setCaptured(!captured)} />
       <Tool icon={Clipboard} label="Clipboard Sync" status={canClipboard && clipboardOn ? "On" : "Off"} tone={canClipboard && clipboardOn ? "ok" : undefined} active={canClipboard && clipboardOn} disabled={!canClipboard} onClick={() => setClipboardOn(!clipboardOn)} />
       <Tool icon={Folder} label="File Transfer" disabled={!perm.files} onClick={() => setView("files")} testId="tool-files" />
       <Tool icon={SquareTerminal} label="Terminal" disabled={!perm.system} onClick={() => setView("terminal")} testId="tool-terminal" />
@@ -198,7 +199,7 @@ export function Screen({ session, initialView }: { session: RemoteSession; initi
       {notes && warnings.length > 0 && <div role="status" className="flex items-start gap-2.5 border-b border-amber-900/60 bg-amber-950/50 px-4 py-2 text-amber-200"><TriangleAlert size={16} className="mt-0.5 shrink-0" /><div className="flex-1">{warnings.map((w) => <p key={w}>{w}</p>)}</div><IconButton icon={X} label="Dismiss" className="!size-6" onClick={() => setNotes(false)} /></div>}
       <div className={cx("flex min-h-0 flex-1", view !== "desktop" && "hidden")}>
         <div className="relative flex min-w-0 flex-1 p-1.5">
-          <Desktop session={session} scale={prefs.scale} captured={captured} clipboardOn={clipboardOn} muted={muted} hidden={view !== "desktop"} />
+          <Desktop session={session} scale={prefs.scale} captured={captured} clipboardOn={clipboardOn} muted={muted} hidden={view !== "desktop"} onCaptureStateChange={setCaptureState} />
           {!full && state.secure && <p data-testid="status" data-secure className="pointer-events-none absolute top-1.5 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-b-md bg-slate-800/90 px-3 py-1 text-xs whitespace-nowrap max-sm:hidden"><span className="size-2 rounded-full bg-green-500" />Windows security screen</p>}
         </div>
         {panel && !full && <SidePanel session={session} stats={history} onClose={() => setPanel(false)} />}

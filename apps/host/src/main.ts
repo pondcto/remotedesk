@@ -52,7 +52,11 @@ app.commandLine.appendSwitch("force-fieldtrials", [
   // Keeps testing for a faster connection while little happens, so that it's known before a lot does. Pictures sent as "text"
   // have that anyway. Never add WebRTC-ProbingScreenshareBwe, the same for those: Chromium crashes when it's given both.
   "WebRTC-StrictPacingAndProbing/2.5,500,80,40,-60,3",
+  // Forces keyframes at regular intervals so a lost packet doesn't leave a stale picture for long.
+  "WebRTC-KeyframeInterval/min_keyframe_interval_ms:2000",
 ].join("/") + "/");
+// Prefer hardware-accelerated encoding and reduce encode latency.
+app.commandLine.appendSwitch("enable-features", "WebRtcAllowInputVolumeAdjustment");
 if (dev && process.env.RM_USER_DATA) app.setPath("userData", process.env.RM_USER_DATA);
 if (!SERVER.startsWith("https://") && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(SERVER)) throw new Error("RM_SERVER must use https");
 

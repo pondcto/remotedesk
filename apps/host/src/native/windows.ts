@@ -13,6 +13,8 @@ const INPUT = koffi.struct("INPUT", { type: "uint32", u: koffi.union({ mi: MOUSE
 const SendInput = user32.func("uint32 __stdcall SendInput(uint32 count, INPUT *inputs, int size)");
 const GetSystemMetrics = user32.func("int __stdcall GetSystemMetrics(int index)");
 const BlockInput = user32.func("bool __stdcall BlockInput(bool block)");
+try { koffi.struct("POINT", { x: "long", y: "long" }); } catch {}
+const GetCursorPosW = user32.func("bool __stdcall GetCursorPos(_Out_ POINT *point)");
 
 const MOVE = 0x0001, ABSOLUTE = 0x8000, VIRTUAL_DESK = 0x4000, WHEEL = 0x0800, HWHEEL = 0x1000;
 const BUTTONS: Record<MouseButton, [down: number, up: number, data: number]> = {
@@ -88,6 +90,10 @@ export class WindowsInput implements InputDriver {
   }
   block(on: boolean): void {
     this.#sink.block(on);
+  }
+  getCursorPos(): Point | null {
+    const pt = { x: 0, y: 0 };
+    return GetCursorPosW(pt) ? pt : null;
   }
 }
 

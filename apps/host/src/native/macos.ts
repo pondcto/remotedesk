@@ -7,6 +7,8 @@ const cg = koffi.load("/System/Library/Frameworks/ApplicationServices.framework/
 const cf = koffi.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
 koffi.struct("CGPoint", { x: "double", y: "double" });
 
+const CGEventCreate = cg.func("void *CGEventCreate(void *source)");
+const CGEventGetLocation = cg.func("CGPoint CGEventGetLocation(void *event)");
 const CGEventCreateMouseEvent = cg.func("void *CGEventCreateMouseEvent(void *source, uint32 type, CGPoint at, uint32 button)");
 const CGEventCreateKeyboardEvent = cg.func("void *CGEventCreateKeyboardEvent(void *source, uint16 key, bool down)");
 const CGEventCreateScrollWheelEvent2 = cg.func("void *CGEventCreateScrollWheelEvent2(void *source, uint32 units, uint32 count, int32 w1, int32 w2, int32 w3)");
@@ -80,5 +82,12 @@ export class MacInput implements InputDriver {
   }
   block(on: boolean): void {
     if (on) throw new Error("macOS doesn't let apps block the local keyboard and mouse.");
+  }
+  getCursorPos(): Point | null {
+    const event = CGEventCreate(null);
+    if (!event) return null;
+    const pt = CGEventGetLocation(event);
+    CFRelease(event);
+    return { x: Math.round(pt.x), y: Math.round(pt.y) };
   }
 }

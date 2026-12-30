@@ -13,4 +13,6 @@ export interface InputDriver {
   wake(): void;
   /** Ignore the physical keyboard and mouse. Throws when the system won't allow it. */
   block(on: boolean): void;
+  /** Returns the current native cursor position in physical screen pixels. Null when unavailable. */
+  getCursorPos?(): Point | null;
 }

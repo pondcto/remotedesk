@@ -13,11 +13,16 @@ export class LinuxInput implements InputDriver {
   #dx = 0;
   #dy = 0;
 
+  #root: unknown;
+  #queryPointer: KoffiFunc<(...args: any[]) => any>;
+
   constructor() {
     const x11 = koffi.load("libX11.so.6");
     const xtst = koffi.load("libXtst.so.6");
     this.#display = x11.func("void *XOpenDisplay(const char *name)")(null);
     if (!this.#display) throw new Error("No X11 display is available. Remote control needs an X11 session.");
+    this.#root = x11.func("unsigned long XDefaultRootWindow(void *display)")(this.#display);
+    this.#queryPointer = x11.func("int XQueryPointer(void *display, unsigned long window, _Out_ unsigned long *root, _Out_ unsigned long *child, _Out_ int *rootX, _Out_ int *rootY, _Out_ int *winX, _Out_ int *winY, _Out_ unsigned int *mask)");
     this.#x = {
       motion: xtst.func("int XTestFakeMotionEvent(void *display, int screen, int x, int y, unsigned long delay)"),
       button: xtst.func("int XTestFakeButtonEvent(void *display, unsigned int button, int down, unsigned long delay)"),
@@ -74,5 +79,10 @@ export class LinuxInput implements InputDriver {
   }
   block(on: boolean): void {
     if (on) throw new Error("Blocking local input isn't available on Linux.");
+  }
+  getCursorPos(): Point | null {
+    const rootX = [0], rootY = [0];
+    this.#queryPointer(this.#display, this.#root, [0], [0], rootX, rootY, [0], [0], [0]);
+    return { x: rootX[0]!, y: rootY[0]! };
   }
 }
