@@ -200,9 +200,16 @@ class Peer {
       const relayed = [pair?.localCandidateId, pair?.remoteCandidateId].some((id) => stats.get(id)?.candidateType === "relay");
       if (!pair || relayed === this.#relayed) continue;
       this.#relayed = relayed;
+      const track = this.#video?.getVideoTracks()[0];
+      if (relayed && track) track.contentHint = "motion";
       const video = this.#pc.getTransceivers().find((t) => t.receiver.track.kind === "video")?.sender, params = video?.getParameters();
       if (!params?.encodings.length || !this.#bitrate) continue;
-      for (const e of params.encodings) e.maxBitrate = this.#limit(this.#bitrate);
+      // Relayed connections have tight bandwidth: prefer framerate over sharpness so the session feels responsive.
+      if (relayed) params.degradationPreference = "maintain-framerate";
+      for (const e of params.encodings) {
+        e.maxBitrate = this.#limit(this.#bitrate);
+        if (relayed) e.scaleResolutionDownBy = Math.max(e.scaleResolutionDownBy ?? 1, 1.5);
+      }
       await video!.setParameters(params);
     }
     if (rttMs !== null) bridge.send({ type: "rtt", sessionId: this.#id, rttMs });
