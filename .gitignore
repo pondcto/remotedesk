@@ -16,3 +16,4 @@ downloads/*
 .test-*/
 bin/
 obj/
+dist-out/
