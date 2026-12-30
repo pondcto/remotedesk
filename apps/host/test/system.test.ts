@@ -24,7 +24,7 @@ test("lists, restarts and ends a process", { timeout: 25_000 }, async () => {
   const again = (await si.processes()).list.find((p) => p.name.startsWith("node") && p.command.includes(marker) && p.pid !== child.pid);
   assert.ok(again, "came back with the same arguments");
   await endProcess(again.pid);
-  await assert.rejects(endProcess(process.pid), /host itself/);
+  await assert.rejects(endProcess(process.pid), /host process itself/);
 });
 
 test("statistics, specifications and logs", { timeout: 40_000 }, async () => {

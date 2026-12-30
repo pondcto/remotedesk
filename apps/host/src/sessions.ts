@@ -124,6 +124,9 @@ class Session {
     if (channel === "input" || channel === "pointer") {
       if (!p.control || typeof data !== "string") return;
       const message = InputMessage.parse(JSON.parse(data));
+      if (message.t === "smooth_click") return void this.#smoothClick(message.x, message.y, message.button, message.seq);
+      if (message.t === "smooth_cancel") return void this.#smoothCancelAndReport();
+      if (message.t === "move" || message.t === "button") this.#input.cancelSmooth();
       this.#input.handle(message);
       if (message.t === "move" || message.t === "button") this.#showPointer(false);
     } else if (channel === "files") {
@@ -249,6 +252,18 @@ class Session {
 
   #showPointer(inPicture: boolean): void {
     this.#directScreen?.screen.drawPointer(inPicture || !this.#pointer.local);
+  }
+
+  async #smoothClick(x: number, y: number, button: "left" | "middle" | "right" | "back" | "forward", seq: number): Promise<void> {
+    this.#showPointer(false);
+    const result = await this.#input.smoothClick(x, y, button);
+    if (this.state !== "active") return;
+    this.send({ t: "cursor.pos", x: result.pos.x, y: result.pos.y });
+    if (result.done) this.send({ t: "smooth_click.done", seq });
+  }
+  #smoothCancelAndReport(): void {
+    const pos = this.#input.cancelSmooth();
+    if (this.state === "active") this.send({ t: "cursor.pos", x: pos.x, y: pos.y });
   }
   #sendPointer(): void {
     if (this.#pointer.local) this.send({ t: "cursor", shape: this.#pointer.shape });

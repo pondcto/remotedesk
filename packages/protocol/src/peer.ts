@@ -140,6 +140,10 @@ export type HostMessage =
   | { t: "warning"; text: string }
   /** What the pointer looks like now: a CSS name, or a picture as RGBA in base64. Null: it's in the picture. */
   | { t: "cursor"; shape: PointerShape | null }
+  /** Current cursor position as display fractions, sent after a smooth_click completes or is cancelled. */
+  | { t: "cursor.pos"; x: number; y: number }
+  /** The smooth_click animation finished and the click was executed. */
+  | { t: "smooth_click.done"; seq: number }
   /** Windows is showing an administrator prompt, or its lock or sign-in screen. */
   | { t: "secure"; on: boolean }
   /** `retry`: the computer expects to be back shortly, so waiting for it makes sense. */
@@ -154,6 +158,10 @@ export const InputMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("key"), code: z.string().max(32), down: z.boolean() }),
   z.object({ t: z.literal("text"), text: z.string().max(5000) }),
   z.object({ t: z.literal("release") }),
+  /** Smoothly move the native cursor from its current position to the target, then click once. */
+  z.object({ t: z.literal("smooth_click"), x: unit, y: unit, button: z.enum(["left", "middle", "right", "back", "forward"]), seq: z.number().int().nonnegative() }),
+  /** Cancel an in-progress smooth_click animation. */
+  z.object({ t: z.literal("smooth_cancel") }),
 ]);
 export type InputMessage = z.infer<typeof InputMessage>;
 

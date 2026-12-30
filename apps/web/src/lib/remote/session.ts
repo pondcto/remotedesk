@@ -64,6 +64,8 @@ export class RemoteSession {
   readonly transfers: FileTransfers;
   onTerminal: (message: TerminalOutput) => void = () => {};
   onClipboard: (text: string) => void = () => {};
+  onSmoothClickDone: (seq: number) => void = () => {};
+  onCursorPos: (x: number, y: number) => void = () => {};
 
   #socket: Socket;
   #id: string | null = null;
@@ -291,6 +293,8 @@ export class RemoteSession {
       case "cursor": return this.#set({ pointer: m.shape });
       case "chat": return this.#set({ chat: [...this.state.chat, { id: ++this.#lineId, from: m.from, text: m.text, mine: false }] });
       case "clipboard": return this.onClipboard(m.text);
+      case "smooth_click.done": return this.onSmoothClickDone(m.seq);
+      case "cursor.pos": return this.onCursorPos(m.x, m.y);
       case "secure":
         this.note(m.on ? "Windows is showing a protected screen" : "Back on the normal desktop");
         return this.#set({ secure: m.on });
