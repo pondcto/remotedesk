@@ -165,6 +165,26 @@ export const InputMessage = z.discriminatedUnion("t", [
 ]);
 export type InputMessage = z.infer<typeof InputMessage>;
 
+const BINARY_MOVE = 0x01;
+const binaryBuf = new ArrayBuffer(9);
+const binaryView = new DataView(binaryBuf);
+
+/** Encode a mouse move as a 9-byte ArrayBuffer (1 byte tag + 2×float32). */
+export function encodeBinaryMove(x: number, y: number): ArrayBuffer {
+  binaryView.setUint8(0, BINARY_MOVE);
+  binaryView.setFloat32(1, x, true);
+  binaryView.setFloat32(5, y, true);
+  return binaryBuf.slice(0);
+}
+
+/** Decode a binary mouse move. Returns null if the buffer isn't a binary move. */
+export function decodeBinaryMove(data: ArrayBuffer): { t: "move"; x: number; y: number } | null {
+  if (data.byteLength !== 9) return null;
+  const view = new DataView(data);
+  if (view.getUint8(0) !== BINARY_MOVE) return null;
+  return { t: "move", x: view.getFloat32(1, true), y: view.getFloat32(5, true) };
+}
+
 export const TerminalMessage = z.discriminatedUnion("t", [
   z.object({ t: z.literal("data"), data: z.string().max(100_000) }),
   z.object({ t: z.literal("resize"), cols: z.number().int().min(20).max(500), rows: z.number().int().min(5).max(300) }),

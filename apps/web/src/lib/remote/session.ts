@@ -1,5 +1,5 @@
 import {
-  CHANNELS, commitment, MessageJoiner, randomNonce, sdpMatchesFingerprint, securityCode, splitMessage,
+  CHANNELS, commitment, encodeBinaryMove, MessageJoiner, randomNonce, sdpMatchesFingerprint, securityCode, splitMessage,
   type ChannelName, type ClipboardDirection, type ControllerMessage, type DenyReason, type DisplayInfo, type HostMessage, type InputMessage, type Permissions, type PointerShape, type Policy,
   type RpcMethod, type RpcParams, type RpcResults, type ServerToClient, type SessionDevice, type Signal, type TerminalMessage, type TerminalOutput,
 } from "@remotemorrow/protocol";
@@ -164,8 +164,8 @@ export class RemoteSession {
     pc.addTransceiver("video", { direction: "recvonly" });
     pc.addTransceiver("audio", { direction: "recvonly" });
     pc.ontrack = ({ track, receiver }) => {
-      // Play frames as they arrive: for remote control, late is worse than uneven.
       if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 0;
+      if ("playoutDelayHint" in receiver) (receiver as unknown as { playoutDelayHint: number }).playoutDelayHint = 0;
       this.media.addTrack(track);
     };
     pc.onicecandidate = ({ candidate }) => this.#send({ kind: "ice", candidate: candidate ? (candidate.toJSON() as { candidate: string }) : null });
@@ -337,7 +337,8 @@ export class RemoteSession {
     if (channel?.readyState !== "open") return;
     // On a congested link, stale pointer positions are worth less than the next one.
     if (channelName === "pointer" && channel.bufferedAmount > 4096) return;
-    channel.send(JSON.stringify(message));
+    if (message.t === "move" && channelName === "pointer") channel.send(encodeBinaryMove(message.x, message.y));
+    else channel.send(JSON.stringify(message));
   }
   /** Asks the computer to leave its pointer out of the picture, as ours is there at once. */
   async drawPointer(enabled: boolean): Promise<void> {
@@ -410,7 +411,6 @@ export class RemoteSession {
     this.#calls.clear();
     this.#cleanup.splice(0).forEach((f) => f());
     const pc = this.#pc;
-    // Let a goodbye that was just queued leave first.
-    setTimeout(() => pc?.close(), 200);
+    setTimeout(() => pc?.close(), 100);
   }
 }

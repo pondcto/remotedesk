@@ -9,7 +9,7 @@ import { useSession } from "./hooks";
 
 const BUTTONS = ["left", "middle", "right", "back", "forward"] as const;
 const MODIFIER = /^(Control|Shift|Alt|Meta)/;
-const MOVE_EVERY = 4;
+const MOVE_EVERY = 2;
 const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform);
 
 export type CaptureState = "released" | "capturing" | "captured" | "releasing";
@@ -240,7 +240,7 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden, 
       sentAt = performance.now();
       session.input({ t: "move", x, y }, "pointer");
       clearTimeout(settle);
-      settle = setTimeout(() => session.input({ t: "move", x: virtualPos.current.x, y: virtualPos.current.y }), 90);
+      settle = setTimeout(() => session.input({ t: "move", x: virtualPos.current.x, y: virtualPos.current.y }), 30);
     };
 
     const onMove = (e: MouseEvent) => {
@@ -325,7 +325,7 @@ export function Desktop({ session, scale, captured, clipboardOn, muted, hidden, 
         return;
       }
       if (code === "KeyV" && (e.ctrlKey || (swapCommand && e.metaKey)) && !e.repeat) {
-        pasting = pushClipboard().then((sent) => (sent ? new Promise<void>((r) => setTimeout(r, 80 + (session.state.stats.rttMs ?? 0))) : undefined)).then(() => press(code, true));
+        pasting = pushClipboard().then((sent) => (sent ? new Promise<void>((r) => setTimeout(r, 40 + (session.state.stats.rttMs ?? 0))) : undefined)).then(() => press(code, true));
       } else press(code, true);
     };
     const onKeyUp = (e: KeyboardEvent) => {

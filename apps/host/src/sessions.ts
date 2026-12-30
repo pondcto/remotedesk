@@ -1,7 +1,8 @@
 import { clipboard, screen, systemPreferences } from "electron";
 import {
-  ControllerMessage, formatDuration, InputMessage, MessageJoiner, Rpc, splitMessage, TerminalMessage, type AuditAction, type ClipboardDirection, type DisplayInfo,
+  ControllerMessage, decodeBinaryMove, formatDuration, InputMessage, MessageJoiner, Rpc, splitMessage, TerminalMessage, type AuditAction, type ClipboardDirection, type DisplayInfo,
   type HostMessage, type HostToServer, type Permissions, type PointerShape, type Policy, type Requester, type RpcMethod, type RpcParams, type ServerToHost,
+  hostPerf,
 } from "@remotemorrow/protocol";
 import type { FromEngine, ToEngine } from "./engine/messages.ts";
 import { describe, UserError } from "./files.ts";
@@ -74,6 +75,7 @@ class Session {
   #lost: NodeJS.Timeout | null = null;
   #clipboardSeen: string | null = null;
   bytes = 0;
+  rttMs: number | null = null;
   static #stats = new StatsSampler();
   static #blocking = new Set<string>();
   /** An administrator prompt, or the lock or sign-in screen, is showing. */
@@ -122,12 +124,16 @@ class Session {
     if (this.state !== "active" || !p) return;
     this.#lastActivity = Date.now();
     if (channel === "input" || channel === "pointer") {
-      if (!p.control || typeof data !== "string") return;
-      const message = InputMessage.parse(JSON.parse(data));
+      if (!p.control) return;
+      const t0 = performance.now();
+      const message: InputMessage | null = data instanceof ArrayBuffer ? decodeBinaryMove(data) : (JSON.parse(data) as InputMessage);
+      if (!message) return;
+      hostPerf.mark("input.parse", performance.now() - t0);
       if (message.t === "smooth_click") return void this.#smoothClick(message.x, message.y, message.button, message.seq);
       if (message.t === "smooth_cancel") return void this.#smoothCancelAndReport();
       if (message.t === "move" || message.t === "button") this.#input.cancelSmooth();
       this.#input.handle(message);
+      hostPerf.mark("input.total", performance.now() - t0);
       if (message.t === "move" || message.t === "button") this.#showPointer(false);
     } else if (channel === "files") {
       if (p.files && typeof data !== "string") this.#tools.chunk(data);
@@ -537,6 +543,7 @@ export class Sessions {
         const invalid = err.name === "ZodError" || err instanceof SyntaxError;
         this.end(m.sessionId, invalid ? "The viewer sent something this host app doesn't understand" : "The host app had an internal error");
       });
+      case "rtt": return void (session.rttMs = m.rttMs);
       case "error":
         if (session.state === "active") {
           console.error(`Session ${m.sessionId}: ${m.message}`);

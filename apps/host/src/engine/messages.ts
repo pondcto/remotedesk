@@ -21,4 +21,5 @@ export type FromEngine =
   | { type: "state"; sessionId: string; state: "connected" | "interrupted" | "failed" }
   | { type: "media-ended"; sessionId: string }
   | { type: "bytes"; sessionId: string; bytes: number }
+  | { type: "rtt"; sessionId: string; rttMs: number }
   | { type: "error"; sessionId: string; message: string };

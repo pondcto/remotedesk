@@ -64,7 +64,7 @@ class Peer {
       if (state === "disconnected") bridge.send({ type: "state", sessionId: id, state: "interrupted" });
       if (state === "failed") bridge.send({ type: "state", sessionId: id, state: "failed" });
     };
-    this.#timer = window.setInterval(() => void this.#checkTransport(), 5000);
+    this.#timer = window.setInterval(() => void this.#checkTransport(), 2000);
     void commitment(id, fingerprint, this.#nonce).then((commit) => this.#signal({ kind: "commit", commit }));
   }
 
@@ -189,7 +189,11 @@ class Peer {
   async #checkTransport(): Promise<void> {
     if (this.#closed) return;
     const stats = await this.#pc.getStats();
+    let rttMs: number | null = null;
     for (const s of stats.values()) {
+      if (s.type === "candidate-pair" && s.nominated && s.state === "succeeded" && s.currentRoundTripTime !== undefined) {
+        rttMs = Math.round(s.currentRoundTripTime * 1000);
+      }
       if (s.type !== "transport") continue;
       bridge.send({ type: "bytes", sessionId: this.#id, bytes: (s.bytesSent ?? 0) + (s.bytesReceived ?? 0) });
       const pair = stats.get(s.selectedCandidatePairId);
@@ -201,6 +205,7 @@ class Peer {
       for (const e of params.encodings) e.maxBitrate = this.#limit(this.#bitrate);
       await video!.setParameters(params);
     }
+    if (rttMs !== null) bridge.send({ type: "rtt", sessionId: this.#id, rttMs });
   }
 
   close(): void {
@@ -208,8 +213,7 @@ class Peer {
     clearInterval(this.#timer);
     this.#pushed.stop();
     this.#stopMedia();
-    // Give a final message, such as the reason for ending, time to leave.
-    setTimeout(() => this.#pc.close(), 300);
+    setTimeout(() => this.#pc.close(), 100);
   }
 }
 
@@ -261,7 +265,7 @@ class PushedScreen {
     this.#timer = window.setTimeout(() => {
       this.#show();
       this.#repeat();
-    }, this.#repeats++ < 8 ? 100 : 500);
+    }, Math.min(500, 16 * 2 ** this.#repeats++));
   }
   /** While the last picture is still being taken in, only the newest one after it matters. */
   #show(): void {
